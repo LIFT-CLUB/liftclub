@@ -19,6 +19,12 @@
   --color-brand-900: #0f3772;
   --color-brand-950: #0b2249;
 
+  /* The green of "Club" in the LiftClub logo. */
+  --color-leaf-400: #7ac82e;
+  --color-leaf-500: #5cb526;
+  --color-leaf-600: #3a9a26;
+  --color-leaf-700: #1f852d;
+
   --color-canvas: #f5f7fc;
 
   --animate-route: route-dash 1.2s linear infinite;
