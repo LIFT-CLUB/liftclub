@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { AuthCard } from "../_components/auth-card";
+import { SignUpForm } from "./sign-up-form";
+
+export const metadata: Metadata = {
+  title: "Create an account | LiftClub",
+};
+
+export default function SignUpPage() {
+  return (
+    <>
+      <AuthCard title="Create your account" intro="Join commuters sharing the ride and the cost.">
+        <SignUpForm />
+      </AuthCard>
+      <p className="mt-6 text-center text-sm text-slate-600">
+        Already have an account?{" "}
+        <Link href="/sign-in" className="font-semibold text-brand-700 hover:text-brand-800">
+          Sign in
+        </Link>
+      </p>
+    </>
+  );
+}

@@ -1,0 +1,202 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useActionState, useState } from "react";
+import { CarIcon, CheckIcon, PinIcon } from "@/app/_components/icons";
+import { resendConfirmation, signUp, type FormState } from "@/lib/auth/actions";
+import { isRole, PASSWORD_RULES, type Role } from "@/lib/auth/validation";
+import { Alert, Field, SubmitButton } from "../_components/form-ui";
+
+export function SignUpForm() {
+  const [state, action] = useActionState<FormState, FormData>(signUp, {});
+  // React clears the form after each submit, so the typed password only counts for the current result.
+  const [typed, setTyped] = useState({ after: state, password: "" });
+  const password = typed.after === state ? typed.password : "";
+
+  if (state.status === "check-email" && state.email) return <CheckEmail email={state.email} />;
+
+  const previousRole = isRole(state.values?.role) ? state.values.role : undefined;
+
+  return (
+    <form action={action} noValidate className="space-y-5">
+      {state.message && <Alert>{state.message}</Alert>}
+
+      <Suspense fallback={<RolePicker initial={previousRole ?? "rider"} />}>
+        <RoleFromUrl previous={previousRole} />
+      </Suspense>
+
+      <Field
+        name="fullName"
+        label="Full name"
+        autoComplete="name"
+        required
+        maxLength={80}
+        defaultValue={state.values?.fullName}
+        error={state.errors?.fullName}
+      />
+      <Field
+        name="email"
+        label="Email address"
+        type="email"
+        autoComplete="email"
+        inputMode="email"
+        required
+        defaultValue={state.values?.email}
+        error={state.errors?.email}
+      />
+      <Field
+        name="phone"
+        label="Mobile number"
+        type="tel"
+        autoComplete="tel"
+        inputMode="tel"
+        placeholder="082 123 4567"
+        required
+        defaultValue={state.values?.phone}
+        error={state.errors?.phone}
+        hint="South African number. Only you and our admin team can see it."
+      />
+      <Field
+        name="password"
+        label="Password"
+        type="password"
+        autoComplete="new-password"
+        required
+        maxLength={72}
+        onChange={(e) => setTyped({ after: state, password: e.target.value })}
+        error={state.errors?.password}
+        hint={
+          <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Password requirements">
+            {PASSWORD_RULES.map((rule) => {
+              const met = rule.test(password);
+              return (
+                <li key={rule.id} className={`inline-flex items-center gap-1 ${met ? "text-emerald-700" : ""}`}>
+                  <CheckIcon className={`size-3.5 ${met ? "" : "opacity-30"}`} />
+                  {rule.label}
+                  <span className="sr-only">{met ? " (done)" : " (not yet)"}</span>
+                </li>
+              );
+            })}
+          </ul>
+        }
+      />
+      <Field
+        name="confirmPassword"
+        label="Confirm password"
+        type="password"
+        autoComplete="new-password"
+        required
+        maxLength={72}
+        error={state.errors?.confirmPassword}
+      />
+
+      <div>
+        <label className="flex items-start gap-3 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            name="terms"
+            required
+            aria-invalid={state.errors?.terms ? true : undefined}
+            aria-describedby={state.errors?.terms ? "terms-error" : undefined}
+            className="mt-0.5 size-4 shrink-0 rounded border-slate-300 accent-brand-600"
+          />
+          <span>
+            I agree to the{" "}
+            <Link href="/terms" target="_blank" className="font-medium text-brand-700 underline underline-offset-2">
+              Terms &amp; Conditions
+            </Link>{" "}
+            and{" "}
+            <Link href="/location-privacy" target="_blank" className="font-medium text-brand-700 underline underline-offset-2">
+              Location privacy
+            </Link>{" "}
+            policy.
+          </span>
+        </label>
+        {state.errors?.terms && (
+          <p id="terms-error" className="mt-1.5 text-sm text-red-700">
+            {state.errors.terms}
+          </p>
+        )}
+      </div>
+
+      <SubmitButton pendingLabel="Creating your account…">Create account</SubmitButton>
+    </form>
+  );
+}
+
+// The landing page links to /sign-up?role=rider and /sign-up?role=driver.
+function RoleFromUrl({ previous }: { previous?: Role }) {
+  const fromUrl = useSearchParams().get("role");
+  return <RolePicker initial={previous ?? (isRole(fromUrl) ? fromUrl : "rider")} />;
+}
+
+const roleOptions = [
+  { value: "rider", title: "I need a lift", body: "Book seats on rides", icon: PinIcon },
+  { value: "driver", title: "I'm driving", body: "Offer seats in my car", icon: CarIcon },
+] as const;
+
+function RolePicker({ initial }: { initial: Role }) {
+  const [role, setRole] = useState<Role>(initial);
+
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium text-slate-700">How will you use LiftClub?</legend>
+      <div className="mt-1.5 grid grid-cols-2 gap-3">
+        {roleOptions.map(({ value, title, body, icon: Icon }) => (
+          <label
+            key={value}
+            className="relative flex cursor-pointer flex-col gap-1 rounded-xl border border-slate-300 bg-white p-3.5 transition-colors hover:border-brand-400 has-checked:border-brand-600 has-checked:bg-brand-50 has-checked:ring-1 has-checked:ring-brand-600 has-focus-visible:ring-4 has-focus-visible:ring-brand-100"
+          >
+            <input
+              type="radio"
+              name="role"
+              value={value}
+              checked={role === value}
+              onChange={() => setRole(value)}
+              className="sr-only"
+            />
+            <Icon className="size-5 text-brand-600" />
+            <span className="text-sm font-semibold text-slate-900">{title}</span>
+            <span className="text-xs text-slate-500">{body}</span>
+          </label>
+        ))}
+      </div>
+      {role === "driver" && (
+        <p className="mt-2.5 text-xs text-slate-500">
+          After you sign up, you&apos;ll add your car and upload your documents. Our team approves
+          them before you can post rides.
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+function CheckEmail({ email }: { email: string }) {
+  const [state, action] = useActionState<FormState, FormData>(resendConfirmation, {});
+
+  return (
+    <div className="space-y-5">
+      <Alert tone="success">
+        <p className="font-semibold">Check your email</p>
+        <p className="mt-1">
+          We sent a confirmation link to <strong>{email}</strong>. Open it to finish creating your account.
+        </p>
+      </Alert>
+      {state.message && <Alert tone={state.status === "sent" ? "info" : "error"}>{state.message}</Alert>}
+      <form action={action}>
+        <input type="hidden" name="email" value={email} />
+        <p className="text-sm text-slate-600">Didn&apos;t get it? Check your spam folder, or</p>
+        <div className="mt-3">
+          <SubmitButton pendingLabel="Sending…">Resend the email</SubmitButton>
+        </div>
+      </form>
+      <p className="text-center text-sm text-slate-600">
+        Already confirmed?{" "}
+        <Link href="/sign-in" className="font-semibold text-brand-700 hover:text-brand-800">
+          Sign in
+        </Link>
+      </p>
+    </div>
+  );
+}
