@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import { redirect, notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { SiteFooter } from "@/app/_components/site-footer";
+import { SiteHeader } from "@/app/_components/site-header";
+import { TripDetails } from "./trip-details";
+
+export const metadata: Metadata = {
+  title: "Trip Details | LiftClub",
+};
+
+export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+
+  if (!userId) {
+    redirect("/sign-in");
+  }
+
+  const { data: ride } = await supabase
+    .from("rides")
+    .select(
+      `id, origin_address, destination_address, departure_time, available_seats, price_per_seat, status, notes, created_at,
+       vehicles(id, make, model, year, colour, registration_number),
+       profiles!driver_id(id, full_name)`
+    )
+    .eq("id", id)
+    .eq("driver_id", userId)
+    .maybeSingle();
+
+  if (!ride) {
+    notFound();
+  }
+
+  const { data: requests } = await supabase
+    .from("ride_requests")
+    .select(
+      `id, seats_requested, pickup_address, notes, status, created_at,
+       profiles!rider_id(id, full_name)`
+    )
+    .eq("ride_id", id)
+    .order("created_at", { ascending: false });
+
+  return (
+    <>
+      <SiteHeader />
+      <main id="main" className="flex-1 bg-canvas">
+        <div className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-16">
+          <div className="mb-6">
+            <a href="/account/driver/rides" className="text-sm text-slate-500 hover:text-slate-700">
+              Back to my rides
+            </a>
+          </div>
+          <TripDetails ride={ride} requests={requests || []} />
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

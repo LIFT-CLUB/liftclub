@@ -1,0 +1,360 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+
+export type VehicleState = {
+  status?: "error" | "success";
+  message?: string;
+  errors?: Partial<Record<"make" | "model" | "year" | "colour" | "registrationNumber" | "vehicleType" | "seatCount", string>>;
+};
+
+export type PayoutState = {
+  status?: "error" | "success";
+  message?: string;
+  errors?: Partial<Record<"bankName" | "accountHolder" | "accountNumber" | "branchCode", string>>;
+};
+
+export type DriverInfoState = {
+  status?: "error" | "success";
+  message?: string;
+};
+
+export type RequestState = {
+  status?: "error" | "success";
+  message?: string;
+};
+
+export async function getDriverProfile() {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+
+  if (!userId) return null;
+
+  const [{ data: profile }, { data: documents }, { data: vehicles }, { data: payout }, { data: driverInfo }] = await Promise.all([
+    supabase.from("profiles").select("full_name, role, driver_status").eq("id", userId).maybeSingle(),
+    supabase.from("driver_documents").select("document_type, file_name, uploaded_at, reviewed_at, rejection_reason").eq("user_id", userId),
+    supabase.from("vehicles").select("*").eq("driver_id", userId),
+    supabase.from("driver_payouts").select("*").eq("driver_id", userId).maybeSingle(),
+    supabase.from("driver_info").select("*").eq("driver_id", userId).maybeSingle(),
+  ]);
+
+  return {
+    profile,
+    documents: documents || [],
+    vehicles: vehicles || [],
+    payout,
+    driverInfo,
+  };
+}
+
+export async function saveVehicle(_prev: VehicleState, formData: FormData): Promise<VehicleState> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+
+  if (!userId) {
+    return { status: "error", message: "You need to be signed in." };
+  }
+
+  const vehicleId = formData.get("vehicleId") as string | null;
+  const make = (formData.get("make") as string)?.trim();
+  const model = (formData.get("model") as string)?.trim();
+  const year = parseInt(formData.get("year") as string, 10);
+  const colour = (formData.get("colour") as string)?.trim();
+  const registrationNumber = (formData.get("registrationNumber") as string)?.trim().toUpperCase();
+  const vehicleType = formData.get("vehicleType") as string;
+  const seatCount = parseInt(formData.get("seatCount") as string, 10);
+
+  const errors: VehicleState["errors"] = {};
+  if (!make) errors.make = "Enter the vehicle make.";
+  if (!model) errors.model = "Enter the vehicle model.";
+  if (!year || year < 1990 || year > new Date().getFullYear() + 1) errors.year = "Enter a valid year.";
+  if (!colour) errors.colour = "Enter the vehicle colour.";
+  if (!registrationNumber || !/^[A-Z0-9]{4,10}$/.test(registrationNumber)) errors.registrationNumber = "Enter a valid registration number.";
+  if (!seatCount || seatCount < 2 || seatCount > 8) errors.seatCount = "Enter seats between 2 and 8.";
+
+  if (Object.keys(errors).length > 0) {
+    return { status: "error", errors };
+  }
+
+  if (vehicleId) {
+    const { error } = await supabase
+      .from("vehicles")
+      .update({
+        make,
+        model,
+        year,
+        colour,
+        registration_number: registrationNumber,
+        vehicle_type: vehicleType,
+        seat_count: seatCount,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", vehicleId)
+      .eq("driver_id", userId);
+
+    if (error) {
+      return { status: "error", message: "Could not update vehicle. Try again." };
+    }
+  } else {
+    const { error } = await supabase.from("vehicles").insert({
+      driver_id: userId,
+      make,
+      model,
+      year,
+      colour,
+      registration_number: registrationNumber,
+      vehicle_type: vehicleType,
+      seat_count: seatCount,
+    });
+
+    if (error) {
+      return { status: "error", message: "Could not add vehicle. Try again." };
+    }
+  }
+
+  revalidatePath("/account/driver");
+  return { status: "success", message: vehicleId ? "Vehicle updated." : "Vehicle added." };
+}
+
+export async function deleteVehicle(vehicleId: string): Promise<VehicleState> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+
+  if (!userId) {
+    return { status: "error", message: "You need to be signed in." };
+  }
+
+  const { error } = await supabase.from("vehicles").delete().eq("id", vehicleId).eq("driver_id", userId);
+
+  if (error) {
+    return { status: "error", message: "Could not delete vehicle." };
+  }
+
+  revalidatePath("/account/driver");
+  return { status: "success", message: "Vehicle removed." };
+}
+
+export async function savePayout(_prev: PayoutState, formData: FormData): Promise<PayoutState> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+
+  if (!userId) {
+    return { status: "error", message: "You need to be signed in." };
+  }
+
+  const bankName = (formData.get("bankName") as string)?.trim();
+  const accountHolder = (formData.get("accountHolder") as string)?.trim();
+  const accountNumber = (formData.get("accountNumber") as string)?.trim();
+  const branchCode = (formData.get("branchCode") as string)?.trim();
+  const accountType = (formData.get("accountType") as string) || "cheque";
+
+  const errors: PayoutState["errors"] = {};
+  if (!bankName) errors.bankName = "Enter the bank name.";
+  if (!accountHolder) errors.accountHolder = "Enter the account holder name.";
+  if (!accountNumber) errors.accountNumber = "Enter the account number.";
+  if (!branchCode || !/^\d{6}$/.test(branchCode)) errors.branchCode = "Enter a valid 6-digit branch code.";
+
+  if (Object.keys(errors).length > 0) {
+    return { status: "error", errors };
+  }
+
+  const existing = await supabase.from("driver_payouts").select("id").eq("driver_id", userId).maybeSingle();
+
+  if (existing.data) {
+    const { error } = await supabase
+      .from("driver_payouts")
+      .update({
+        bank_name: bankName,
+        account_holder: accountHolder,
+        account_number: accountNumber,
+        branch_code: branchCode,
+        account_type: accountType,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("driver_id", userId);
+
+    if (error) {
+      return { status: "error", message: "Could not update payout details." };
+    }
+  } else {
+    const { error } = await supabase.from("driver_payouts").insert({
+      driver_id: userId,
+      bank_name: bankName,
+      account_holder: accountHolder,
+      account_number: accountNumber,
+      branch_code: branchCode,
+      account_type: accountType,
+    });
+
+    if (error) {
+      return { status: "error", message: "Could not save payout details." };
+    }
+  }
+
+  revalidatePath("/account/driver");
+  return { status: "success", message: "Payout details saved." };
+}
+
+export async function saveDriverInfo(_prev: DriverInfoState, formData: FormData): Promise<DriverInfoState> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+
+  if (!userId) {
+    return { status: "error", message: "You need to be signed in." };
+  }
+
+  const bio = (formData.get("bio") as string)?.trim() || null;
+  const experienceYears = parseInt(formData.get("experienceYears") as string, 10) || 0;
+  const languages = formData.getAll("languages") as string[];
+  const smokingAllowed = formData.get("smokingAllowed") === "on";
+  const petsAllowed = formData.get("petsAllowed") === "on";
+  const musicAllowed = formData.get("musicAllowed") === "on";
+
+  const existing = await supabase.from("driver_info").select("id").eq("driver_id", userId).maybeSingle();
+
+  if (existing.data) {
+    const { error } = await supabase
+      .from("driver_info")
+      .update({
+        bio,
+        experience_years: experienceYears,
+        languages,
+        smoking_allowed: smokingAllowed,
+        pets_allowed: petsAllowed,
+        music_allowed: musicAllowed,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("driver_id", userId);
+
+    if (error) {
+      return { status: "error", message: "Could not update your info." };
+    }
+  } else {
+    const { error } = await supabase.from("driver_info").insert({
+      driver_id: userId,
+      bio,
+      experience_years: experienceYears,
+      languages,
+      smoking_allowed: smokingAllowed,
+      pets_allowed: petsAllowed,
+      music_allowed: musicAllowed,
+    });
+
+    if (error) {
+      return { status: "error", message: "Could not save your info." };
+    }
+  }
+
+  revalidatePath("/account/driver");
+  return { status: "success", message: "Your info has been updated." };
+}
+
+export async function getRideRequests() {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+
+  if (!userId) return [];
+
+  const { data } = await supabase
+    .from("ride_requests")
+    .select(
+      `id, seats_requested, pickup_address, notes, status, created_at,
+       rides!inner(id, origin_address, destination_address, departure_time, driver_id),
+       profiles!rider_id(id, full_name)`
+    )
+    .eq("rides.driver_id", userId)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+
+  return data || [];
+}
+
+export async function acceptRequest(requestId: string): Promise<RequestState> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+
+  if (!userId) {
+    return { status: "error", message: "You need to be signed in." };
+  }
+
+  const { data: request } = await supabase
+    .from("ride_requests")
+    .select("ride_id, seats_requested, rides!inner(driver_id, available_seats)")
+    .eq("id", requestId)
+    .maybeSingle();
+
+  if (!request) {
+    return { status: "error", message: "Request not found." };
+  }
+
+  const ride = request.rides as { driver_id: string; available_seats: number };
+  if (ride.driver_id !== userId) {
+    return { status: "error", message: "Not your ride." };
+  }
+
+  if (ride.available_seats < request.seats_requested) {
+    return { status: "error", message: "Not enough seats available." };
+  }
+
+  const { error } = await supabase
+    .from("ride_requests")
+    .update({ status: "accepted", updated_at: new Date().toISOString() })
+    .eq("id", requestId);
+
+  if (error) {
+    return { status: "error", message: "Could not accept request." };
+  }
+
+  await supabase
+    .from("rides")
+    .update({ available_seats: ride.available_seats - request.seats_requested })
+    .eq("id", request.ride_id);
+
+  revalidatePath("/account/driver");
+  return { status: "success", message: "Request accepted." };
+}
+
+export async function rejectRequest(requestId: string): Promise<RequestState> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+
+  if (!userId) {
+    return { status: "error", message: "You need to be signed in." };
+  }
+
+  const { data: request } = await supabase
+    .from("ride_requests")
+    .select("rides!inner(driver_id)")
+    .eq("id", requestId)
+    .maybeSingle();
+
+  if (!request) {
+    return { status: "error", message: "Request not found." };
+  }
+
+  const ride = request.rides as { driver_id: string };
+  if (ride.driver_id !== userId) {
+    return { status: "error", message: "Not your ride." };
+  }
+
+  const { error } = await supabase
+    .from("ride_requests")
+    .update({ status: "rejected", updated_at: new Date().toISOString() })
+    .eq("id", requestId);
+
+  if (error) {
+    return { status: "error", message: "Could not reject request." };
+  }
+
+  revalidatePath("/account/driver");
+  return { status: "success", message: "Request rejected." };
+}

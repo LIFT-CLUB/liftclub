@@ -1,5 +1,3 @@
-// Shared by the sign-up form (live hints) and the server actions (the real check).
-
 export const ROLES = ["rider", "driver"] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -17,8 +15,6 @@ export function passwordError(password: string): string | undefined {
   return failed ? "Use at least 8 characters, with a letter and a number." : undefined;
 }
 
-// South African mobile numbers, stored as +27 followed by 9 digits.
-// Accepts "082 123 4567", "0821234567", "+27 82 123 4567" and "27821234567".
 export function normalisePhone(input: string): string | undefined {
   const digits = input.replace(/[\s()-]/g, "");
   const match = digits.match(/^(?:\+?27|0)([6-8]\d{8})$/);
@@ -27,7 +23,6 @@ export function normalisePhone(input: string): string | undefined {
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Only same-site paths, so a crafted link can't send someone to another site after sign-in.
 export function safeNextPath(value: unknown, fallback = "/account"): string {
   return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")
     ? value
