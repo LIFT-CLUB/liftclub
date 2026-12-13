@@ -123,14 +123,14 @@ export function TripDetails({ ride, requests }: Props) {
         {canComplete && (
           <button
             onClick={handleComplete}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
           >
             Mark as Completed
           </button>
         )}
-        </div>
+      </div>
 
-        <div className="mt-6 space-y-4">
+      <div className="mt-6 space-y-4">
           <div className="flex items-start gap-3">
             <MapPinIcon className="mt-0.5 size-5 text-brand-600" />
             <div>
