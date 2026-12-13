@@ -31,7 +31,7 @@ export function Hero() {
           </p>
 
           <form
-            action="/rides"
+            action="/search"
             method="get"
             className="mt-8 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-lg shadow-brand-900/5 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
           >

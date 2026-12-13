@@ -6,7 +6,7 @@ import { signOut } from "@/lib/auth/actions";
 import { createClient } from "@/lib/supabase/server";
 import { SiteFooter } from "../_components/site-footer";
 import { SiteHeader } from "../_components/site-header";
-import { ArrowRightIcon } from "../_components/icons";
+import { ArrowRightIcon, CarIcon } from "../_components/icons";
 
 export const metadata: Metadata = {
   title: "Your Account | LiftClub",
@@ -99,6 +99,21 @@ async function AccountDetails() {
           </div>
         </div>
       )}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <Link
+          href="/account/rides"
+          className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:bg-slate-50"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100">
+            <CarIcon className="size-6 text-brand-600" />
+          </div>
+          <div>
+            <p className="font-medium text-slate-900">My Rides</p>
+            <p className="text-sm text-slate-500">View and manage your bookings</p>
+          </div>
+        </Link>
+      </div>
 
       <form action={signOut} className="mt-8">
         <button
