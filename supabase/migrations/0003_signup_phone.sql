@@ -1,11 +1,3 @@
--- Save the mobile number given at sign-up in profiles_private.
---
--- 0001_auth_profiles.sql created the profiles_private row with only the id, so
--- the phone the sign-up form sends (as user metadata "phone") was dropped.
--- The app sends it already normalised to +27 and 9 digits. Anything else is
--- stored as null rather than failing the check constraint, because a failed
--- insert here would make the whole sign-up fail.
-
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -32,7 +24,6 @@ begin
 end;
 $$;
 
--- Fill in the phone for accounts created before this migration.
 update public.profiles_private pp
 set phone = u.raw_user_meta_data ->> 'phone'
 from auth.users u
