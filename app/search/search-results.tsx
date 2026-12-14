@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { requestToJoinRide, type RideState } from "@/lib/rides/actions";
-import { Alert } from "@/app/(auth)/_components/form-ui";
 import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon } from "@/app/_components/icons";
 
 type Ride = { id: string; origin_address: string; destination_address: string; departure_time: string; available_seats: number; price_per_seat: number; notes: string | null; profiles: { id: string; full_name: string } | { id: string; full_name: string }[] | null; vehicles: { id: string; make: string; model: string; year: number; colour: string } | { id: string; make: string; model: string; year: number; colour: string }[] | null };
