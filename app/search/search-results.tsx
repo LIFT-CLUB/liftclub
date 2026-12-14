@@ -1,0 +1,74 @@
+"use client";
+
+import { useState } from "react";
+import { requestToJoinRide, type RideState } from "@/lib/rides/actions";
+import { Alert } from "@/app/(auth)/_components/form-ui";
+import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon } from "@/app/_components/icons";
+
+type Ride = { id: string; origin_address: string; destination_address: string; departure_time: string; available_seats: number; price_per_seat: number; notes: string | null; profiles: { id: string; full_name: string } | { id: string; full_name: string }[] | null; vehicles: { id: string; make: string; model: string; year: number; colour: string } | { id: string; make: string; model: string; year: number; colour: string }[] | null };
+
+export function SearchResults({ rides }: { rides: Ride[] }) {
+  if (rides.length === 0) return <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center"><CarIcon className="mx-auto size-10 text-slate-400" /><p className="mt-3 text-sm text-slate-600">No rides found for your search.</p></div>;
+  return <div className="space-y-4"><p className="text-sm text-slate-600">{rides.length} ride{rides.length > 1 ? "s" : ""} found</p><div className="space-y-3">{rides.map((ride) => <RideCard key={ride.id} ride={ride} />)}</div></div>;
+}
+
+function RideCard({ ride }: { ride: Ride }) {
+  const [showForm, setShowForm] = useState(false);
+  const [state, setState] = useState<RideState | null>(null);
+  const [seats, setSeats] = useState(1);
+  const [pickup, setPickup] = useState("");
+  const [notes, setNotes] = useState("");
+  const departure = new Date(ride.departure_time);
+
+  async function handleBooking() {
+    const result = await requestToJoinRide(ride.id, seats, pickup, notes);
+    setState(result);
+    if (result.status === "success") setShowForm(false);
+  }
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5">
+      {state?.message && <div className={`mb-4 rounded-lg px-4 py-3 text-sm ${state.status === "success" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}>{state.message}</div>}
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex-1">
+          {ride.vehicles && <p className="text-xs text-slate-500">{Array.isArray(ride.vehicles) ? ride.vehicles[0]?.year : ride.vehicles.year} {Array.isArray(ride.vehicles) ? ride.vehicles[0]?.make : ride.vehicles.make} {Array.isArray(ride.vehicles) ? ride.vehicles[0]?.model : ride.vehicles.model} ({Array.isArray(ride.vehicles) ? ride.vehicles[0]?.colour : ride.vehicles.colour})</p>}
+          <div className="mt-2 space-y-1">
+            <div className="flex items-start gap-2"><MapPinIcon className="mt-0.5 size-4 text-brand-600 shrink-0" /><p className="text-sm text-slate-900">{ride.origin_address}</p></div>
+            <div className="flex items-start gap-2"><MapPinIcon className="mt-0.5 size-4 text-emerald-600 shrink-0" /><p className="text-sm text-slate-900">{ride.destination_address}</p></div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
+            <span className="flex items-center gap-1.5 text-slate-600"><ClockIcon className="size-4" />{departure.toLocaleDateString()} at {departure.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+            <span className="flex items-center gap-1.5 text-slate-600"><UserIcon className="size-4" />{ride.available_seats} seat{ride.available_seats > 1 ? "s" : ""} left</span>
+            <span className="flex items-center gap-1.5 font-medium text-slate-900"><BanknoteIcon className="size-4" />R{ride.price_per_seat}/seat</span>
+          </div>
+          {ride.profiles && <p className="mt-2 text-sm text-slate-500">Driver: {Array.isArray(ride.profiles) ? ride.profiles[0]?.full_name : ride.profiles.full_name}</p>}
+        </div>
+      </div>
+      {!showForm ? (
+        <button onClick={() => setShowForm(true)} disabled={state?.status === "success"} className="mt-4 w-full rounded-lg bg-brand-600 py-2.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">Book This Ride</button>
+      ) : (
+        <div className="mt-4 space-y-4 rounded-lg border border-slate-200 p-4">
+          <h4 className="font-medium text-slate-900">Book this ride</h4>
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Number of Seats</label>
+            <select value={seats} onChange={(e) => setSeats(parseInt(e.target.value, 10))} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+              {Array.from({ length: Math.min(ride.available_seats, 8) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} seat{n > 1 ? "s" : ""}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Pickup Location</label>
+            <input type="text" value={pickup} onChange={(e) => setPickup(e.target.value)} placeholder="Where should the driver pick you up?" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Notes (optional)</label>
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div className="flex gap-3">
+            <button onClick={handleBooking} className="flex-1 rounded-lg bg-brand-600 py-2 text-sm font-medium text-white hover:bg-brand-700">Send Request</button>
+            <button onClick={() => setShowForm(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
