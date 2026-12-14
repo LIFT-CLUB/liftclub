@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   title: "My Rides | LiftClub",
 };
 
+export const instant = false;
+
 export default async function RidesPage() {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();

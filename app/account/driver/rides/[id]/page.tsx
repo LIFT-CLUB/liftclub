@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   title: "Trip Details | LiftClub",
 };
 
+export const instant = false;
+
 export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   
