@@ -1,0 +1,356 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { cancelBooking, updateBookingNotes, type BookingState } from "@/lib/rider/actions";
+import { submitRefundRequest, type RefundState } from "@/lib/rider/actions";
+import { Alert } from "@/app/(auth)/_components/form-ui";
+import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon, CheckIcon, XIcon } from "@/app/_components/icons";
+
+type Booking = {
+  id: string;
+  seats_requested: number;
+  pickup_address: string | null;
+  notes: string | null;
+  status: string;
+  created_at: string;
+  rides: {
+    id: string;
+    origin_address: string;
+    destination_address: string;
+    departure_time: string;
+    price_per_seat: number;
+    status: string;
+    notes: string | null;
+    available_seats: number;
+    vehicles: {
+      id: string;
+      make: string;
+      model: string;
+      year: number;
+      colour: string;
+      registration_number: string;
+    }[] | null;
+    profiles: {
+      id: string;
+      full_name: string;
+    }[] | null;
+  }[] | null;
+};
+
+type RefundRequest = {
+  id: string;
+  status: string;
+  reason: string;
+  notes: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+} | null;
+
+type Props = {
+  booking: Booking;
+  refundRequest: RefundRequest;
+};
+
+export function BookingDetails({ booking, refundRequest }: Props) {
+  const ride = booking.rides?.[0];
+
+  const [actionState, setActionState] = useState<BookingState | null>(null);
+  const [refundState, setRefundState] = useState<RefundState | null>(null);
+  const [showRefundForm, setShowRefundForm] = useState(false);
+  const [notesValue, setNotesValue] = useState(booking.notes || "");
+  const [localNotes, setLocalNotes] = useState(booking.notes);
+  const [bookingStatus, setBookingStatus] = useState(booking.status);
+
+  if (!ride) {
+    return (
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+        <p className="text-slate-600">Ride details unavailable.</p>
+      </div>
+    );
+  }
+
+  const departure = new Date(ride.departure_time);
+  const isPast = departure < new Date();
+  const isCancelled = bookingStatus === "cancelled" || ride.status === "cancelled";
+  const isCompleted = bookingStatus === "completed" || ride.status === "completed";
+  const canCancel = !isPast && !isCancelled && !isCompleted;
+  const canEditNotes = !isPast && !isCancelled && bookingStatus !== "completed";
+  const canRequestRefund = isCompleted && !refundRequest;
+
+  async function handleCancel() {
+    if (!confirm("Are you sure you want to cancel this booking?")) return;
+    const result = await cancelBooking(booking.id);
+    setActionState(result);
+    if (result.status === "success") {
+      setBookingStatus("cancelled");
+    }
+  }
+
+  async function handleSaveNotes() {
+    const result = await updateBookingNotes(booking.id, notesValue);
+    setActionState(result);
+    if (result.status === "success") {
+      setLocalNotes(notesValue || null);
+    }
+  }
+
+  const statusColor = isCancelled
+    ? "bg-slate-100 text-slate-600"
+    : isCompleted
+    ? "bg-emerald-100 text-emerald-700"
+    : bookingStatus === "accepted"
+    ? "bg-brand-100 text-brand-700"
+    : "bg-yellow-100 text-yellow-700";
+
+  return (
+    <div className="space-y-6">
+      {actionState?.message && (
+        <Alert tone={actionState.status === "success" ? "success" : "error"}>{actionState.message}</Alert>
+      )}
+
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Booking Details</h1>
+            <p className="mt-1 text-slate-600">
+              {departure.toLocaleDateString()} at {departure.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            </p>
+          </div>
+          <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${statusColor}`}>
+            {isCancelled ? "Cancelled" : isCompleted ? "Completed" : bookingStatus}
+          </span>
+        </div>
+
+        <div className="mt-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <MapPinIcon className="mt-0.5 size-5 text-brand-600" />
+            <div>
+              <p className="text-sm text-slate-500">From</p>
+              <p className="font-medium text-slate-900">{ride.origin_address}</p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
+            <MapPinIcon className="mt-0.5 size-5 text-emerald-600" />
+            <div>
+              <p className="text-sm text-slate-500">To</p>
+              <p className="font-medium text-slate-900">{ride.destination_address}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-3">
+            <ClockIcon className="size-5 text-slate-500" />
+            <div>
+              <p className="text-xs text-slate-500">Departure</p>
+              <p className="text-sm font-medium text-slate-900">
+                {departure.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-3">
+            <UserIcon className="size-5 text-slate-500" />
+            <div>
+              <p className="text-xs text-slate-500">Seats</p>
+              <p className="text-sm font-medium text-slate-900">{booking.seats_requested}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-3">
+            <BanknoteIcon className="size-5 text-slate-500" />
+            <div>
+              <p className="text-xs text-slate-500">Total</p>
+              <p className="text-sm font-medium text-slate-900">R{ride.price_per_seat * booking.seats_requested}</p>
+            </div>
+          </div>
+        </div>
+
+        {ride.vehicles && ride.vehicles[0] && (
+          <div className="mt-6 rounded-lg border border-slate-200 p-4">
+            <p className="text-sm text-slate-500">Vehicle</p>
+            <p className="font-medium text-slate-900">
+              {ride.vehicles[0].year} {ride.vehicles[0].make} {ride.vehicles[0].model}
+            </p>
+            <p className="text-sm text-slate-600">{ride.vehicles[0].colour} | {ride.vehicles[0].registration_number}</p>
+          </div>
+        )}
+
+        {ride.profiles && ride.profiles[0] && (
+          <div className="mt-4 rounded-lg border border-slate-200 p-4">
+            <p className="text-sm text-slate-500">Driver</p>
+            <p className="font-medium text-slate-900">{ride.profiles[0].full_name}</p>
+          </div>
+        )}
+
+        {booking.pickup_address && (
+          <div className="mt-4">
+            <p className="text-sm text-slate-500">Pickup Location</p>
+            <p className="mt-1 text-slate-700">{booking.pickup_address}</p>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+        <h2 className="text-lg font-semibold text-slate-900">Notes for the Driver</h2>
+        <p className="mt-1 text-sm text-slate-600">Any special requests or messages for your driver.</p>
+
+        {canEditNotes ? (
+          <div className="mt-4">
+            <textarea
+              value={notesValue}
+              onChange={(e) => setNotesValue(e.target.value)}
+              rows={3}
+              maxLength={500}
+              placeholder="e.g., Please wait at the main entrance. I have a small bag."
+              className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+            />
+            <button
+              onClick={handleSaveNotes}
+              className="mt-3 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            >
+              Save Notes
+            </button>
+          </div>
+        ) : (
+          <p className="mt-4 text-slate-700">{localNotes || "No notes added."}</p>
+        )}
+      </div>
+
+      {canCancel && (
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+          <h2 className="text-lg font-semibold text-slate-900">Cancel Booking</h2>
+          <p className="mt-1 text-sm text-slate-600">You can cancel your booking before the ride departs.</p>
+          <button
+            onClick={handleCancel}
+            className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+          >
+            <XIcon className="size-4" />Cancel Booking
+          </button>
+        </div>
+      )}
+
+      {canRequestRefund && (
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+          <h2 className="text-lg font-semibold text-slate-900">Request Refund</h2>
+          <p className="mt-1 text-sm text-slate-600">If there was an issue with your ride, you can request a refund.</p>
+
+          {refundState?.message && (
+            <Alert tone={refundState.status === "success" ? "success" : "error"}>{refundState.message}</Alert>
+          )}
+
+          {!showRefundForm ? (
+            <button
+              onClick={() => setShowRefundForm(true)}
+              className="mt-4 rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200"
+            >
+              Request Refund
+            </button>
+          ) : (
+            <form action={async (formData) => {
+              const result = await submitRefundRequest(refundState || {}, formData);
+              setRefundState(result);
+              if (result.status === "success") {
+                setShowRefundForm(false);
+              }
+            }} className="mt-4 space-y-4">
+              <input type="hidden" name="bookingId" value={booking.id} />
+
+              <div>
+                <label htmlFor="reason" className="block text-sm font-medium text-slate-700">Reason</label>
+                <select
+                  id="reason"
+                  name="reason"
+                  required
+                  className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                >
+                  <option value="">Select a reason</option>
+                  <option value="driver_no_show">Driver did not show up</option>
+                  <option value="wrong_pickup">Pickup location was wrong</option>
+                  <option value="late_arrival">Driver was significantly late</option>
+                  <option value="safety_concern">Safety concern during ride</option>
+                  <option value="vehicle_mismatch">Vehicle was different from listing</option>
+                  <option value="other">Other</option>
+                </select>
+                {refundState?.errors?.reason && (
+                  <p className="mt-1 text-sm text-red-600">{refundState.errors.reason}</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="notes" className="block text-sm font-medium text-slate-700">Details (optional)</label>
+                <textarea
+                  id="notes"
+                  name="notes"
+                  rows={3}
+                  placeholder="Please provide more details about your refund request..."
+                  className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                />
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  type="submit"
+                  className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+                >
+                  Submit Request
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRefundForm(false)}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
+      {refundRequest && (
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+          <h2 className="text-lg font-semibold text-slate-900">Refund Request</h2>
+
+          <div className="mt-4 space-y-3">
+            <div>
+              <p className="text-sm text-slate-500">Status</p>
+              <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                refundRequest.status === "approved" ? "bg-emerald-100 text-emerald-700" :
+                refundRequest.status === "rejected" ? "bg-red-100 text-red-700" :
+                "bg-yellow-100 text-yellow-700"
+              }`}>
+                {refundRequest.status}
+              </span>
+            </div>
+            <div>
+              <p className="text-sm text-slate-500">Reason</p>
+              <p className="text-slate-700">{refundRequest.reason}</p>
+            </div>
+            {refundRequest.notes && (
+              <div>
+                <p className="text-sm text-slate-500">Details</p>
+                <p className="text-slate-700">{refundRequest.notes}</p>
+              </div>
+            )}
+            <div>
+              <p className="text-sm text-slate-500">Submitted</p>
+              <p className="text-slate-700">{new Date(refundRequest.created_at).toLocaleDateString()}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center gap-3">
+        <Link
+          href="/account/rides"
+          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Back to My Rides
+        </Link>
+      </div>
+    </div>
+  );
+}

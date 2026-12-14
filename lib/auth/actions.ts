@@ -9,7 +9,6 @@ export type FormState = {
   status?: "error" | "check-email" | "sent";
   message?: string;
   errors?: Partial<Record<"fullName" | "email" | "phone" | "password" | "confirmPassword" | "terms", string>>;
-  // Echoed back so the form keeps what was typed. Passwords are never echoed.
   values?: Record<string, string>;
   email?: string;
 };
@@ -72,7 +71,6 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
     password,
     options: {
       emailRedirectTo: `${await siteOrigin()}/auth/confirm?next=/account`,
-      // Read once by the handle_new_user trigger to create profiles and profiles_private.
       data: { full_name: fullName, role, phone },
     },
   });
@@ -81,7 +79,6 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
     return { status: "error", message: authErrorMessage(error.code, "We couldn't create your account. Please try again."), values };
   }
 
-  // With "Confirm email" switched off in Supabase, sign-up signs the user in straight away.
   if (data.session) redirect("/account");
 
   return { status: "check-email", email };
@@ -138,7 +135,6 @@ export async function requestPasswordReset(_prev: FormState, formData: FormData)
     return { status: "error", message: authErrorMessage(error.code, ""), values: { email } };
   }
 
-  // Same answer whether or not the account exists, so the form can't be used to find out who has one.
   return { status: "sent", email };
 }
 
