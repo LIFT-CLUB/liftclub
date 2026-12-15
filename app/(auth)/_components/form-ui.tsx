@@ -2,6 +2,7 @@
 
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
+import { PASSWORD_RULES } from "@/lib/auth/validation";
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
   name: string;
@@ -46,9 +47,22 @@ export function Field({ name, label, error, hint, labelAside, type = "text", ...
             onClick={() => setVisible((v) => !v)}
             aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
             aria-pressed={visible}
-            className="mr-1.5 shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            className="mr-1.5 grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-600"
           >
-            {visible ? "Hide" : "Show"}
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="size-5"
+              aria-hidden="true"
+            >
+              <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" />
+              <circle cx="12" cy="12" r="2.7" />
+              {visible && <path d="M4 20 20 4" />}
+            </svg>
           </button>
         )}
       </div>
@@ -63,6 +77,39 @@ export function Field({ name, label, error, hint, labelAside, type = "text", ...
         </p>
       )}
     </div>
+  );
+}
+
+export function PasswordRequirements({ password }: { password: string }) {
+  return (
+    <ul className="space-y-1" aria-label="Password requirements">
+      {PASSWORD_RULES.map((rule) => {
+        const met = rule.test(password);
+        return (
+          <li
+            key={rule.id}
+            className={`flex items-center gap-2 text-xs transition-colors ${
+              met ? "text-emerald-700" : "text-slate-500"
+            }`}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              className={`size-3.5 shrink-0 ${met ? "" : "opacity-40"}`}
+              aria-hidden="true"
+            >
+              <path d="m3 8 3.2 3.2L13 4.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className={met ? "line-through decoration-emerald-600/70" : ""}>
+              {rule.label}
+            </span>
+            <span className="sr-only">{met ? " (met)" : " (missing)"}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

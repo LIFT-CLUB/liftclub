@@ -4,11 +4,11 @@ import { SiteFooter } from "@/app/_components/site-footer";
 import { SiteHeader } from "@/app/_components/site-header";
 import { SearchForm } from "./search-form";
 import { SearchResults } from "./search-results";
-import { getAvailableRides } from "@/lib/rides/actions";
+import { getAvailableRideSuggestions, getAvailableRides } from "@/lib/rides/actions";
 
 export const metadata: Metadata = { title: "Find a Ride | LiftClub" };
 
-export default function SearchPage({ searchParams }: { searchParams: Promise<{ origin?: string; destination?: string; date?: string }> }) {
+export default function SearchPage({ searchParams }: { searchParams: Promise<{ origin?: string; destination?: string; date?: string; time?: string; seats?: string }> }) {
   return (
     <>
       <SiteHeader />
@@ -44,16 +44,38 @@ function SearchFormShell() {
   );
 }
 
-async function SearchFormWrapper({ searchParams }: { searchParams: Promise<{ origin?: string; destination?: string; date?: string }> }) {
+async function SearchFormWrapper({ searchParams }: { searchParams: Promise<{ origin?: string; destination?: string; date?: string; time?: string; seats?: string }> }) {
   const params = await searchParams;
-  return <SearchForm defaultValues={{ origin: params.origin || "", destination: params.destination || "", date: params.date || "" }} />;
+  const suggestions = await getAvailableRideSuggestions();
+  return (
+    <SearchForm
+      defaultValues={{
+        origin: params.origin || "",
+        destination: params.destination || "",
+        date: params.date || "",
+        time: params.time || "",
+        seats: params.seats || "1",
+      }}
+      suggestions={suggestions}
+    />
+  );
 }
 
-async function SearchResultsWrapper({ searchParams }: { searchParams: Promise<{ origin?: string; destination?: string; date?: string }> }) {
+async function SearchResultsWrapper({ searchParams }: { searchParams: Promise<{ origin?: string; destination?: string; date?: string; time?: string; seats?: string }> }) {
   const params = await searchParams;
-  const hasSearch = params.origin || params.destination || params.date;
+  const hasSearch = params.origin || params.destination || params.date || params.time || params.seats;
   if (!hasSearch) return null;
-  const rides = await getAvailableRides({ origin: params.origin, destination: params.destination, date: params.date });
+  const parsedSeats = params.seats ? Number(params.seats) : undefined;
+  const seats = typeof parsedSeats === "number" && Number.isInteger(parsedSeats) && parsedSeats > 0
+    ? parsedSeats
+    : undefined;
+  const rides = await getAvailableRides({
+    origin: params.origin,
+    destination: params.destination,
+    date: params.date,
+    time: params.time,
+    seats,
+  });
   return (
     <div className="mt-8">
       <SearchResults rides={rides} />

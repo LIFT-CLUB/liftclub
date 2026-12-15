@@ -18,6 +18,10 @@ export default function SignUpPage() {
         <Link href="/sign-in" className="font-semibold text-brand-700 hover:text-brand-800">
           Sign in
         </Link>
+        <span className="mx-2 text-slate-400">·</span>
+        <Link href="/forgot-password" className="font-semibold text-brand-700 hover:text-brand-800">
+          Forgot password?
+        </Link>
       </p>
     </>
   );

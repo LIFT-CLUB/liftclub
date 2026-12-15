@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 export type VehicleState = {
   status?: "error" | "success";
   message?: string;
-  errors?: Partial<Record<"make" | "model" | "year" | "colour" | "registrationNumber" | "vehicleType" | "seatCount", string>>;
+  errors?: Partial<Record<"make" | "model" | "year" | "colour" | "registrationNumber" | "vehicleType" | "seatCount" | "vehiclePhoto", string>>;
 };
 
 export type PayoutState = {
@@ -61,6 +61,8 @@ export async function saveVehicle(_prev: VehicleState, formData: FormData): Prom
   const registrationNumber = (formData.get("registrationNumber") as string)?.trim().toUpperCase();
   const vehicleType = formData.get("vehicleType") as string;
   const seatCount = parseInt(formData.get("seatCount") as string, 10);
+  const photoEntry = formData.get("vehiclePhoto");
+  const vehiclePhoto = photoEntry instanceof File && photoEntry.size > 0 ? photoEntry : null;
 
   const errors: VehicleState["errors"] = {};
   if (!make) errors.make = "Enter the vehicle make.";
@@ -69,14 +71,92 @@ export async function saveVehicle(_prev: VehicleState, formData: FormData): Prom
   if (!colour) errors.colour = "Enter the vehicle colour.";
   if (!registrationNumber || !/^[A-Z0-9]{4,10}$/.test(registrationNumber)) errors.registrationNumber = "Enter a valid registration number.";
   if (!seatCount || seatCount < 2 || seatCount > 8) errors.seatCount = "Enter seats between 2 and 8.";
+  if (vehiclePhoto && vehiclePhoto.size > 5 * 1024 * 1024) errors.vehiclePhoto = "Choose a photo smaller than 5MB.";
+  if (vehiclePhoto && !["image/jpeg", "image/png", "image/webp"].includes(vehiclePhoto.type)) {
+    errors.vehiclePhoto = "Choose a JPEG, PNG, or WebP photo.";
+  }
   if (Object.keys(errors).length > 0) return { status: "error", errors };
 
+  let previousPhotoPath: string | null = null;
   if (vehicleId) {
-    const { error } = await supabase.from("vehicles").update({ make, model, year, colour, registration_number: registrationNumber, vehicle_type: vehicleType, seat_count: seatCount, updated_at: new Date().toISOString() }).eq("id", vehicleId).eq("driver_id", userId);
-    if (error) return { status: "error", message: "Could not update vehicle. Try again." };
-  } else {
-    const { error } = await supabase.from("vehicles").insert({ driver_id: userId, make, model, year, colour, registration_number: registrationNumber, vehicle_type: vehicleType, seat_count: seatCount });
-    if (error) return { status: "error", message: "Could not add vehicle. Try again." };
+    const { data: existingVehicle, error: existingVehicleError } = await supabase
+      .from("vehicles")
+      .select("vehicle_photo_path")
+      .eq("id", vehicleId)
+      .eq("driver_id", userId)
+      .maybeSingle();
+    if (existingVehicleError) {
+      return {
+        status: "error",
+        message: "Vehicle photo storage is not set up yet. Apply migration 0014_vehicle_photos.sql in Supabase.",
+      };
+    }
+    if (!existingVehicle) return { status: "error", message: "Vehicle not found." };
+    previousPhotoPath = existingVehicle.vehicle_photo_path;
+  }
+
+  if (!vehiclePhoto && !previousPhotoPath) {
+    return { status: "error", errors: { vehiclePhoto: "Upload a clear photo of your car." } };
+  }
+
+  let newPhotoPath: string | null = null;
+  if (vehiclePhoto) {
+    const extensionByType: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    };
+    newPhotoPath = `${userId}/${Date.now()}.${extensionByType[vehiclePhoto.type]}`;
+    const { error: uploadError } = await supabase.storage
+      .from("vehicle-photos")
+      .upload(newPhotoPath, vehiclePhoto, {
+        contentType: vehiclePhoto.type,
+        upsert: false,
+      });
+    if (uploadError) {
+      return {
+        status: "error",
+        message: "Could not upload the car photo. Apply migration 0014_vehicle_photos.sql and try again.",
+      };
+    }
+  }
+
+  const vehicleData = {
+    make,
+    model,
+    year,
+    colour,
+    registration_number: registrationNumber,
+    vehicle_type: vehicleType,
+    seat_count: seatCount,
+    ...(newPhotoPath ? { vehicle_photo_path: newPhotoPath } : {}),
+    updated_at: new Date().toISOString(),
+  };
+  const { error: saveError } = vehicleId
+    ? await supabase
+        .from("vehicles")
+        .update(vehicleData)
+        .eq("id", vehicleId)
+        .eq("driver_id", userId)
+    : await supabase
+        .from("vehicles")
+        .insert({ ...vehicleData, driver_id: userId });
+
+  if (saveError) {
+    if (newPhotoPath) {
+      const { error: cleanupError } = await supabase.storage.from("vehicle-photos").remove([newPhotoPath]);
+      if (cleanupError) {
+        return { status: "error", message: "Could not save the vehicle or clean up its uploaded photo. Contact support." };
+      }
+    }
+    return { status: "error", message: vehicleId ? "Could not update vehicle. Try again." : "Could not add vehicle. Try again." };
+  }
+
+  if (newPhotoPath && previousPhotoPath) {
+    const { error: removeError } = await supabase.storage.from("vehicle-photos").remove([previousPhotoPath]);
+    if (removeError) {
+      return { status: "error", message: "Vehicle saved, but its previous photo could not be removed. Contact support." };
+    }
   }
 
   revalidatePath("/account/driver");
@@ -92,8 +172,21 @@ export async function deleteVehicle(vehicleId: string): Promise<VehicleState> {
   if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
   if (role !== "driver") return { status: "error", message: "Only driver accounts can manage vehicles." };
 
+  const { data: vehicle, error: lookupError } = await supabase
+    .from("vehicles")
+    .select("vehicle_photo_path")
+    .eq("id", vehicleId)
+    .eq("driver_id", userId)
+    .maybeSingle();
+  if (lookupError) return { status: "error", message: "Could not load vehicle details." };
+  if (!vehicle) return { status: "error", message: "Vehicle not found." };
+
   const { error } = await supabase.from("vehicles").delete().eq("id", vehicleId).eq("driver_id", userId);
   if (error) return { status: "error", message: "Could not delete vehicle." };
+  if (vehicle.vehicle_photo_path) {
+    const { error: photoError } = await supabase.storage.from("vehicle-photos").remove([vehicle.vehicle_photo_path]);
+    if (photoError) return { status: "error", message: "Vehicle removed, but its photo could not be deleted. Contact support." };
+  }
   revalidatePath("/account/driver");
   return { status: "success", message: "Vehicle removed." };
 }

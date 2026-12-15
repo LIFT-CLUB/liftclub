@@ -26,7 +26,7 @@ const DOCUMENT_REQUIREMENTS: Array<{
 }> = [
   { type: "id_document", label: "ID or Passport", description: "A clear photo of your South African ID or passport.", icon: IdCardIcon },
   { type: "drivers_licence", label: "Driver&apos;s Licence", description: "Your valid driver&apos;s licence. Include both sides if it&apos;s a card.", icon: LicenceIcon },
-  { type: "profile_photo", label: "Your Photo", description: "A clear headshot for your profile. No sunglasses or hats.", icon: CameraIcon },
+  { type: "profile_photo", label: "Driver photo (required)", description: "Upload a clear headshot of yourself. JPEG, PNG, or WebP only.", icon: CameraIcon },
 ];
 
 export function DocumentsSection({ documents, driverStatus }: Props) {
@@ -133,7 +133,13 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
                       <input type="hidden" name="documentType" value={req.type} />
                       <div className="flex items-center gap-3">
                         <label className="cursor-pointer">
-                          <input type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" required className="sr-only" />
+                          <input
+                            type="file"
+                            name="file"
+                            accept={req.type === "profile_photo" ? "image/jpeg,image/png,image/webp" : "image/jpeg,image/png,image/webp,application/pdf"}
+                            required
+                            className="sr-only"
+                          />
                           <span className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50">
                             <UploadIcon className="size-4" />Choose file
                           </span>

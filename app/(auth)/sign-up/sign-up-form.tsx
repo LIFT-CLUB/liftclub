@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useActionState, useState } from "react";
-import { CarIcon, CheckIcon, PinIcon } from "@/app/_components/icons";
-import { resendConfirmation, signUp, type FormState } from "@/lib/auth/actions";
-import { isRole, PASSWORD_RULES, type Role } from "@/lib/auth/validation";
-import { Alert, Field, SubmitButton } from "../_components/form-ui";
+import { CarIcon, PinIcon } from "@/app/_components/icons";
+import { resendConfirmation, signInWithGoogle, signUp, type FormState } from "@/lib/auth/actions";
+import { isRole, type Role } from "@/lib/auth/validation";
+import { Alert, Field, PasswordRequirements, SubmitButton } from "../_components/form-ui";
 
 export function SignUpForm() {
   const [state, action] = useActionState<FormState, FormData>(signUp, {});
@@ -66,20 +66,7 @@ export function SignUpForm() {
         maxLength={72}
         onChange={(e) => setTyped({ after: state, password: e.target.value })}
         error={state.errors?.password}
-        hint={
-          <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Password requirements">
-            {PASSWORD_RULES.map((rule) => {
-              const met = rule.test(password);
-              return (
-                <li key={rule.id} className={`inline-flex items-center gap-1 ${met ? "text-emerald-700" : ""}`}>
-                  <CheckIcon className={`size-3.5 ${met ? "" : "opacity-30"}`} />
-                  {rule.label}
-                  <span className="sr-only">{met ? " (done)" : " (not yet)"}</span>
-                </li>
-              );
-            })}
-          </ul>
-        }
+        hint={<PasswordRequirements password={password} />}
       />
       <Field
         name="confirmPassword"
@@ -121,6 +108,18 @@ export function SignUpForm() {
       </div>
 
       <SubmitButton pendingLabel="Creating your account…">Create account</SubmitButton>
+      <div className="relative py-1 text-center text-xs text-slate-400">
+        <span className="bg-white px-2">or</span>
+        <span aria-hidden="true" className="absolute inset-x-0 top-1/2 -z-10 border-t border-slate-200" />
+      </div>
+      <button
+        type="submit"
+        formAction={signInWithGoogle}
+        className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+      >
+        <span aria-hidden="true" className="text-base font-bold text-brand-600">G</span>
+        Continue with Google
+      </button>
     </form>
   );
 }
@@ -128,6 +127,23 @@ export function SignUpForm() {
 // The landing page links to /sign-up?role=rider and /sign-up?role=driver.
 function RoleFromUrl({ previous }: { previous?: Role }) {
   const fromUrl = useSearchParams().get("role");
+  const selectedRole = previous ?? (isRole(fromUrl) ? fromUrl : undefined);
+  if (selectedRole) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-brand-50 px-3 py-2.5">
+        <p className="text-sm font-medium text-brand-900">
+          Registering as a {selectedRole === "driver" ? "driver" : "customer"}
+        </p>
+        <Link
+          href={selectedRole === "driver" ? "/sign-up?role=rider" : "/sign-up?role=driver"}
+          className="shrink-0 text-xs font-semibold text-brand-700 underline underline-offset-2"
+        >
+          Change
+        </Link>
+        <input type="hidden" name="role" value={selectedRole} />
+      </div>
+    );
+  }
   return <RolePicker initial={previous ?? (isRole(fromUrl) ? fromUrl : "rider")} />;
 }
 

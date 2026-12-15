@@ -9,9 +9,12 @@ export type DocumentState = { status?: "error" | "success"; message?: string; er
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
-function validateFile(file: File): string | null {
+function validateFile(file: File, documentType: DocumentType): string | null {
   if (file.size === 0) return "Please select a file.";
   if (file.size > MAX_FILE_SIZE) return "File must be smaller than 5MB.";
+  if (documentType === "profile_photo" && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    return "Your driver photo must be a JPEG, PNG, or WebP image.";
+  }
   if (!ALLOWED_TYPES.includes(file.type)) return "Only JPEG, PNG, WebP and PDF files allowed.";
   return null;
 }
@@ -23,7 +26,7 @@ export async function uploadDocument(_prev: DocumentState, formData: FormData): 
   if (!documentType || !["id_document", "drivers_licence", "profile_photo"].includes(documentType)) return { status: "error", message: "Invalid document type." };
   if (!file || file.size === 0) return { status: "error", errors: { [documentType]: "Choose a file to upload." } };
 
-  const validationError = validateFile(file);
+  const validationError = validateFile(file, documentType);
   if (validationError) return { status: "error", errors: { [documentType]: validationError } };
 
   const supabase = await createClient();

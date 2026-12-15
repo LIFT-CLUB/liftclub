@@ -7,6 +7,52 @@ import { createClient } from "@/lib/supabase/server";
 
 export type RideState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"vehicleId" | "originAddress" | "destinationAddress" | "departureTime" | "availableSeats" | "pricePerSeat", string>> };
 
+export async function getAvailableRideSuggestions() {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("rides")
+    .select("origin_address, destination_address")
+    .eq("status", "scheduled")
+    .gte("departure_time", new Date().toISOString())
+    .order("departure_time", { ascending: true })
+    .limit(100);
+
+  if (error) throw new Error("Could not load available ride locations.");
+
+  const rides = data ?? [];
+  const locations = Array.from(
+    new Set(
+      rides.flatMap((ride) => [ride.origin_address, ride.destination_address]),
+    ),
+  ).sort((first, second) => first.localeCompare(second));
+  const routeCounts = new Map<string, {
+    origin_address: string;
+    destination_address: string;
+    count: number;
+  }>();
+  for (const ride of rides) {
+    const key = `${ride.origin_address}\u0000${ride.destination_address}`;
+    const route = routeCounts.get(key);
+    if (route) route.count += 1;
+    else {
+      routeCounts.set(key, {
+        origin_address: ride.origin_address,
+        destination_address: ride.destination_address,
+        count: 1,
+      });
+    }
+  }
+  const routes = Array.from(routeCounts.values())
+    .sort((first, second) => second.count - first.count)
+    .slice(0, 3)
+    .map(({ origin_address, destination_address }) => ({
+      origin_address,
+      destination_address,
+    }));
+
+  return { locations, routes };
+}
+
 export async function getDriverRides() {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
@@ -19,18 +65,36 @@ export async function getDriverRides() {
   return data || [];
 }
 
-export async function getAvailableRides(params?: { origin?: string; destination?: string; date?: string }) {
+export async function getAvailableRides(params?: {
+  origin?: string;
+  destination?: string;
+  date?: string;
+  time?: string;
+  seats?: number;
+}) {
   const supabase = await createClient();
   let query = supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, notes, profiles!driver_id(id, full_name), vehicles(id, make, model, year, colour)`).eq("status", "scheduled").gte("departure_time", new Date().toISOString()).order("departure_time", { ascending: true });
   if (params?.origin) query = query.ilike("origin_address", `%${params.origin}%`);
   if (params?.destination) query = query.ilike("destination_address", `%${params.destination}%`);
+  if (params?.seats) query = query.gte("available_seats", params.seats);
   if (params?.date) {
     const start = new Date(params.date); start.setHours(0, 0, 0, 0);
     const end = new Date(params.date); end.setHours(23, 59, 59, 999);
     query = query.gte("departure_time", start.toISOString()).lte("departure_time", end.toISOString());
   }
-  const { data } = await query.limit(50);
-  return data || [];
+  const { data, error } = await query.limit(50);
+  if (error) throw new Error("Could not load available rides.");
+
+  const rides = data ?? [];
+  if (!params?.time) return rides;
+
+  const formatTime = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Johannesburg",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return rides.filter((ride) => formatTime.format(new Date(ride.departure_time)) >= params.time!);
 }
 
 export async function createRide(_prev: RideState, formData: FormData): Promise<RideState> {
@@ -59,6 +123,23 @@ export async function createRide(_prev: RideState, formData: FormData): Promise<
   if (!pricePerSeat || pricePerSeat < 1) errors.pricePerSeat = "Enter a price per seat.";
   if (Object.keys(errors).length > 0) return { status: "error", errors };
   if (new Date(departureTime) < new Date()) return { status: "error", message: "Departure time must be in the future." };
+
+  const { data: vehicle, error: vehicleError } = await supabase
+    .from("vehicles")
+    .select("id, vehicle_photo_path")
+    .eq("id", vehicleId)
+    .eq("driver_id", userId)
+    .maybeSingle();
+  if (vehicleError) {
+    return {
+      status: "error",
+      message: "Vehicle photo storage is not set up yet. Apply migration 0014_vehicle_photos.sql in Supabase.",
+    };
+  }
+  if (!vehicle) return { status: "error", message: "Choose one of your vehicles." };
+  if (!vehicle.vehicle_photo_path) {
+    return { status: "error", message: "Add a clear car photo to this vehicle before publishing a ride." };
+  }
 
   const { error } = await supabase.from("rides").insert({ driver_id: userId, vehicle_id: vehicleId, origin_address: originAddress, destination_address: destinationAddress, departure_time: departureTime, available_seats: availableSeats, price_per_seat: pricePerSeat, notes });
   if (error) return { status: "error", message: "Could not publish ride. Try again." };

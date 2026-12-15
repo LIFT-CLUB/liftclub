@@ -1,10 +1,11 @@
 "use client";
 
 import { useActionState } from "react";
+import { useState } from "react";
 import { createRide } from "@/lib/rides/actions";
-import type { RideState } from "@/lib/rides/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { CarIcon } from "@/app/_components/icons";
+import { LocationCombobox } from "@/app/_components/location-combobox";
 
 type Vehicle = {
   id: string;
@@ -17,10 +18,13 @@ type Vehicle = {
 
 type Props = {
   vehicles: Vehicle[];
+  locations: string[];
 };
 
-export function PublishRideForm({ vehicles }: Props) {
+export function PublishRideForm({ vehicles, locations }: Props) {
   const [state, action, isPending] = useActionState(createRide, {});
+  const [origin, setOrigin] = useState("");
+  const [destination, setDestination] = useState("");
 
   if (vehicles.length === 0) {
     return (
@@ -57,27 +61,30 @@ export function PublishRideForm({ vehicles }: Props) {
       </div>
 
       <div>
-        <label htmlFor="originAddress" className="block text-sm font-medium text-slate-700">Pickup Location</label>
-        <input
-          type="text"
+        <LocationCombobox
           id="originAddress"
           name="originAddress"
           required
-          placeholder="e.g., Sandton City Mall, Johannesburg"
-          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+          label="Pickup Location"
+          value={origin}
+          onChange={setOrigin}
+          options={locations}
+          placeholder="Search a suburb, landmark, or address"
         />
         {state.errors?.originAddress && <p className="mt-1 text-sm text-red-600">{state.errors.originAddress}</p>}
       </div>
 
       <div>
-        <label htmlFor="destinationAddress" className="block text-sm font-medium text-slate-700">Destination</label>
-        <input
-          type="text"
+        <LocationCombobox
           id="destinationAddress"
           name="destinationAddress"
           required
-          placeholder="e.g., Menlyn Shopping Centre, Pretoria"
-          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+          label="Destination"
+          value={destination}
+          onChange={setDestination}
+          options={locations}
+          placeholder="Search a suburb, landmark, or address"
+          accent="green"
         />
         {state.errors?.destinationAddress && <p className="mt-1 text-sm text-red-600">{state.errors.destinationAddress}</p>}
       </div>

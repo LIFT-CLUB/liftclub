@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { SiteFooter } from "@/app/_components/site-footer";
-import { SiteHeader } from "@/app/_components/site-header";
 import { DriverDashboard } from "./driver-dashboard";
 
 export const metadata: Metadata = {
@@ -12,17 +10,13 @@ export const metadata: Metadata = {
 
 export default function DriverPage() {
   return (
-    <>
-      <SiteHeader />
-      <main id="main" className="flex-1 bg-canvas">
-        <div className="mx-auto max-w-4xl px-5 py-10 sm:px-8 sm:py-16">
-          <Suspense fallback={<div className="h-96 animate-pulse rounded-3xl bg-white" />}>
-            <DriverContent />
-          </Suspense>
-        </div>
-      </main>
-      <SiteFooter />
-    </>
+    <main id="main" className="flex-1 bg-slate-50">
+      <div className="mx-auto max-w-5xl px-4 py-4 sm:px-8 sm:py-8">
+        <Suspense fallback={<div className="h-96 animate-pulse rounded-3xl bg-white" />}>
+          <DriverContent />
+        </Suspense>
+      </div>
+    </main>
   );
 }
 
@@ -42,11 +36,34 @@ async function DriverContent() {
   }
 
   const [{ data: documents }, { data: vehicles }, { data: payout }, { data: driverInfo }] = await Promise.all([
-    supabase.from("driver_documents").select("document_type, file_name, uploaded_at, reviewed_at, rejection_reason").eq("user_id", userId),
+    supabase.from("driver_documents").select("document_type, file_path, file_name, mime_type, uploaded_at, reviewed_at, rejection_reason").eq("user_id", userId),
     supabase.from("vehicles").select("*").eq("driver_id", userId),
     supabase.from("driver_payouts").select("*").eq("driver_id", userId).maybeSingle(),
     supabase.from("driver_info").select("*").eq("driver_id", userId).maybeSingle(),
   ]);
+
+  const profilePhoto = documents?.find(
+    (document) => document.document_type === "profile_photo" && document.mime_type.startsWith("image/"),
+  );
+  let driverPhotoUrl: string | null = null;
+  if (profilePhoto) {
+    const { data: photo, error: photoError } = await supabase.storage
+      .from("driver-documents")
+      .createSignedUrl(profilePhoto.file_path, 3600);
+    if (photoError) throw new Error("Could not load your driver profile photo.");
+    driverPhotoUrl = photo.signedUrl;
+  }
+
+  const vehiclesWithPhotos = await Promise.all(
+    (vehicles ?? []).map(async (vehicle) => {
+      if (!vehicle.vehicle_photo_path) return { ...vehicle, photo_url: null };
+      const { data: photo, error: photoError } = await supabase.storage
+        .from("vehicle-photos")
+        .createSignedUrl(vehicle.vehicle_photo_path, 3600);
+      if (photoError) throw new Error("Could not load a vehicle photo.");
+      return { ...vehicle, photo_url: photo.signedUrl };
+    }),
+  );
 
   const firstName = profile?.full_name?.split(" ")[0] || "there";
   const isApproved = profile?.driver_status === "approved";
@@ -56,10 +73,11 @@ async function DriverContent() {
       firstName={firstName}
       driverStatus={profile?.driver_status || "not_submitted"}
       documents={documents || []}
-      vehicles={vehicles || []}
+      vehicles={vehiclesWithPhotos}
       payout={payout}
       driverInfo={driverInfo}
       isApproved={isApproved}
+      driverPhotoUrl={driverPhotoUrl}
     />
   );
 }

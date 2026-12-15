@@ -1,15 +1,15 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getProfileRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import { dashboardPathForRole, EMAIL_PATTERN, isRole, nextPathForRole, normalisePhone, passwordError } from "./validation";
 
 export type FormState = {
-  status?: "error" | "check-email" | "sent";
+  status?: "error" | "success" | "check-email" | "sent";
   message?: string;
-  errors?: Partial<Record<"fullName" | "email" | "phone" | "password" | "confirmPassword" | "terms", string>>;
+  errors?: Partial<Record<"fullName" | "email" | "phone" | "currentPassword" | "password" | "confirmPassword" | "terms", string>>;
   values?: Record<string, string>;
   email?: string;
 };
@@ -77,6 +77,9 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   });
 
   if (error) {
+    console.error(
+      `[auth.signUp] Supabase rejected signup code=${error.code ?? "unknown"} status=${error.status ?? "unknown"} name=${error.name}`,
+    );
     return { status: "error", message: authErrorMessage(error.code, "We couldn't create your account. Please try again."), values };
   }
 
@@ -166,6 +169,70 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
   }
 
   redirect("/account");
+}
+
+export async function changePassword(_prev: FormState, formData: FormData): Promise<FormState> {
+  const currentPassword = String(formData.get("currentPassword") ?? "");
+  const password = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  const pwError = passwordError(password);
+  if (!currentPassword) return { status: "error", errors: { currentPassword: "Enter your current password." } };
+  if (pwError) return { status: "error", errors: { password: pwError } };
+  if (password !== confirmPassword) {
+    return { status: "error", errors: { confirmPassword: "The passwords don't match." } };
+  }
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const email = claims?.claims.email;
+  if (typeof email !== "string") {
+    return { status: "error", message: "Your session has expired. Sign in again to change your password." };
+  }
+
+  const { error: verifyError } = await supabase.auth.signInWithPassword({
+    email,
+    password: currentPassword,
+  });
+  if (verifyError) {
+    return { status: "error", errors: { currentPassword: "That current password is incorrect." } };
+  }
+
+  const { error: updateError } = await supabase.auth.updateUser({ password });
+  if (updateError) {
+    return {
+      status: "error",
+      message: authErrorMessage(updateError.code, "We couldn't update your password. Please try again."),
+    };
+  }
+
+  return { status: "success", message: "Your password has been updated." };
+}
+
+export async function signInWithGoogle(formData: FormData) {
+  const roleValue = formData.get("role");
+  const role = isRole(roleValue) ? roleValue : null;
+  const cookieStore = await cookies();
+  if (role) {
+    cookieStore.set("liftclub-oauth-role", role, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/auth/callback",
+      maxAge: 10 * 60,
+    });
+  } else {
+    cookieStore.delete("liftclub-oauth-role");
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: `${await siteOrigin()}/auth/callback?next=/account`,
+    },
+  });
+  if (error || !data.url) redirect("/sign-in?error=google");
+  redirect(data.url);
 }
 
 export async function signOut() {
