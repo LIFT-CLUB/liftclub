@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
+import { getProfileRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import { SiteFooter } from "@/app/_components/site-footer";
 import { SiteHeader } from "@/app/_components/site-header";
@@ -22,6 +23,10 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   if (!userId) {
     redirect("/sign-in");
   }
+
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) throw new Error("Could not verify your account type.");
+  if (role !== "driver") redirect("/account");
 
   const { data: ride } = await supabase
     .from("rides")
@@ -69,6 +74,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             ride={ride}
             requests={requests || []}
             contacts={contacts ?? []}
+            currentUserId={userId}
           />
         </div>
       </main>

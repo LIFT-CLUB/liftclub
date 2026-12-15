@@ -2,8 +2,9 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getProfileRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
-import { EMAIL_PATTERN, isRole, normalisePhone, passwordError, safeNextPath } from "./validation";
+import { dashboardPathForRole, EMAIL_PATTERN, isRole, nextPathForRole, normalisePhone, passwordError } from "./validation";
 
 export type FormState = {
   status?: "error" | "check-email" | "sent";
@@ -79,7 +80,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
     return { status: "error", message: authErrorMessage(error.code, "We couldn't create your account. Please try again."), values };
   }
 
-  if (data.session) redirect("/account");
+  if (data.session) redirect(dashboardPathForRole(role));
 
   return { status: "check-email", email };
 }
@@ -113,12 +114,20 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
     return { status: "error", message: authErrorMessage(error.code, "We couldn't sign you in. Please try again."), values };
   }
 
-  redirect(safeNextPath(formData.get("next")));
+  const { role, error: roleError } = await getProfileRole(supabase, data.user.id);
+  if (roleError) {
+    return { status: "error", message: "We couldn't verify your account type. Please try again.", values };
+  }
+  if (!role) {
+    return { status: "error", message: "Your account type could not be verified. Please contact support.", values };
+  }
+
+  redirect(nextPathForRole(role, formData.get("next")));
 }
 
 export async function requestPasswordReset(_prev: FormState, formData: FormData): Promise<FormState> {

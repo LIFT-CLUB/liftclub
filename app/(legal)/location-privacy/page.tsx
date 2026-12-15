@@ -49,11 +49,9 @@ export default function LocationPrivacyPage() {
 
       <Section title="Who we share it with">
         <p>
-          LiftClub does not sell location information or share it with
-          advertisers. You can choose to send a trip&apos;s route and departure
-          time to a trusted contact using your device&apos;s messaging app. This
-          does not include live location, and LiftClub does not receive an SOS
-          alert when you call emergency services.
+          We do not sell location information or share it with advertisers. We
+          share it with others only when the law requires us to, or with
+          emergency services when someone&apos;s safety is at risk.
         </p>
       </Section>
 

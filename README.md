@@ -32,3 +32,7 @@ app/ - Next.js app router pages
 lib/ - Shared utilities and server actions
 supabase/ - Database migrations
 public/ - Static assets
+
+Database migrations
+
+Review migrations against the target Supabase project's schema before applying them. The recent feature migrations target the schema in this repository and have not been applied to the separate hosted project.

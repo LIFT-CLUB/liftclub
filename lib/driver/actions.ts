@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getProfileRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 
 export type VehicleState = {
@@ -38,6 +39,7 @@ export async function getDriverProfile() {
     supabase.from("driver_payouts").select("*").eq("driver_id", userId).maybeSingle(),
     supabase.from("driver_info").select("*").eq("driver_id", userId).maybeSingle(),
   ]);
+  if (profile?.role !== "driver") return null;
 
   return { profile, documents: documents || [], vehicles: vehicles || [], payout, driverInfo };
 }
@@ -47,6 +49,9 @@ export async function saveVehicle(_prev: VehicleState, formData: FormData): Prom
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "You need to be signed in." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only driver accounts can manage vehicles." };
 
   const vehicleId = formData.get("vehicleId") as string | null;
   const make = (formData.get("make") as string)?.trim();
@@ -83,6 +88,9 @@ export async function deleteVehicle(vehicleId: string): Promise<VehicleState> {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "You need to be signed in." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only driver accounts can manage vehicles." };
 
   const { error } = await supabase.from("vehicles").delete().eq("id", vehicleId).eq("driver_id", userId);
   if (error) return { status: "error", message: "Could not delete vehicle." };
@@ -95,6 +103,9 @@ export async function savePayout(_prev: PayoutState, formData: FormData): Promis
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "You need to be signed in." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only driver accounts can manage payout details." };
 
   const bankName = (formData.get("bankName") as string)?.trim();
   const accountHolder = (formData.get("accountHolder") as string)?.trim();
@@ -127,6 +138,9 @@ export async function saveDriverInfo(_prev: DriverInfoState, formData: FormData)
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "You need to be signed in." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only driver accounts can update driver information." };
 
   const bio = (formData.get("bio") as string)?.trim() || null;
   const experienceYears = parseInt(formData.get("experienceYears") as string, 10) || 0;
@@ -153,6 +167,9 @@ export async function getRideRequests() {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return [];
+  const { role, error } = await getProfileRole(supabase, userId);
+  if (error) throw new Error("Could not verify your account type.");
+  if (role !== "driver") return [];
 
   const { data } = await supabase.from("ride_requests").select(`id, seats_requested, pickup_address, notes, status, created_at, rides!inner(id, origin_address, destination_address, departure_time, driver_id), profiles!rider_id(id, full_name)`).eq("rides.driver_id", userId).eq("status", "pending").order("created_at", { ascending: false });
   return data || [];
@@ -163,6 +180,9 @@ export async function acceptRequest(requestId: string): Promise<RequestState> {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "You need to be signed in." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only driver accounts can respond to ride requests." };
 
   const { data: request } = await supabase.from("ride_requests").select("ride_id, seats_requested, rides!inner(driver_id, available_seats)").eq("id", requestId).maybeSingle();
   if (!request) return { status: "error", message: "Request not found." };
@@ -184,6 +204,9 @@ export async function rejectRequest(requestId: string): Promise<RequestState> {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "You need to be signed in." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only driver accounts can respond to ride requests." };
 
   const { data: request } = await supabase.from("ride_requests").select("rides!inner(driver_id)").eq("id", requestId).maybeSingle();
   if (!request) return { status: "error", message: "Request not found." };

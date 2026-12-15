@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getProfileRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 
 export type BookingState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"seats" | "pickupAddress" | "notes", string>> };
@@ -11,6 +12,9 @@ export async function getRiderBookings() {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return [];
+  const { role, error } = await getProfileRole(supabase, userId);
+  if (error) throw new Error("Could not verify your account type.");
+  if (role !== "rider") return [];
 
   const { data } = await supabase.from("ride_requests").select(`id, seats_requested, pickup_address, notes, status, created_at, rides(id, origin_address, destination_address, departure_time, price_per_seat, status, vehicles(id, make, model, year, colour, registration_number), profiles!driver_id(id, full_name))`).eq("rider_id", userId).order("created_at", { ascending: false });
   return data || [];
@@ -21,6 +25,9 @@ export async function cancelBooking(bookingId: string): Promise<BookingState> {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "Sign in to cancel your booking." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "rider") return { status: "error", message: "Only customer accounts can manage bookings." };
 
   const { data: booking } = await supabase.from("ride_requests").select("status, ride_id, seats_requested, rides!inner(status, departure_time)").eq("id", bookingId).eq("rider_id", userId).maybeSingle();
   if (!booking) return { status: "error", message: "Booking not found." };
@@ -48,6 +55,9 @@ export async function submitRefundRequest(_prev: RefundState, formData: FormData
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "Sign in to request a refund." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "rider") return { status: "error", message: "Only customer accounts can request refunds." };
 
   const bookingId = formData.get("bookingId") as string;
   const reason = (formData.get("reason") as string)?.trim();
@@ -71,6 +81,9 @@ export async function updateBookingNotes(bookingId: string, notes: string): Prom
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "Sign in to update notes." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "rider") return { status: "error", message: "Only customer accounts can update booking notes." };
 
   const { error } = await supabase.from("ride_requests").update({ notes: notes.trim() || null, updated_at: new Date().toISOString() }).eq("id", bookingId).eq("rider_id", userId);
   if (error) return { status: "error", message: "Could not update notes. Try again." };

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useActionState } from "react";
-import { respondToReview, type DriverRating } from "@/lib/ratings/actions";
+import { respondToReview, type RatingState, type DriverRating } from "@/lib/ratings/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { StarIcon, UserIcon, MapPinIcon } from "@/app/_components/icons";
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SiteFooter } from "@/app/_components/site-footer";
 import { SiteHeader } from "@/app/_components/site-header";
@@ -51,6 +52,11 @@ async function MyBookingsContent() {
   const userId = claims?.claims.sub;
 
   if (!userId) return null;
+
+  const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
+  if (profileError) throw new Error("Could not verify your account type.");
+  if (profile?.role === "driver") redirect("/account/driver");
+  if (profile?.role !== "rider") redirect("/account");
 
   const { data: bookings } = await supabase
     .from("ride_requests")

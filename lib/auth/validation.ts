@@ -28,3 +28,17 @@ export function safeNextPath(value: unknown, fallback = "/account"): string {
     ? value
     : fallback;
 }
+
+export function dashboardPathForRole(role: Role): string {
+  return role === "driver" ? "/account/driver" : "/account";
+}
+
+export function nextPathForRole(role: string, value: unknown): string {
+  const next = safeNextPath(value);
+  const isDriverPath = next === "/account/driver" || next.startsWith("/account/driver/");
+  const isAdminPath = next === "/admin" || next.startsWith("/admin/");
+
+  if (role === "driver") return isDriverPath ? next : "/account/driver";
+  if (role === "rider" && (isDriverPath || isAdminPath)) return "/account";
+  return next;
+}

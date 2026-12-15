@@ -57,24 +57,12 @@ export async function getDriverRatings(driverId: string): Promise<DriverRating[]
     .order("created_at", { ascending: false })
     .limit(50);
 
-  return (data || []).map((rating) => {
-    const ride = Array.isArray(rating.rides) ? rating.rides[0] ?? null : rating.rides ?? null;
-    const profile = Array.isArray(rating.profiles) ? rating.profiles[0] ?? null : rating.profiles ?? null;
-    const response = Array.isArray(rating.rating_responses)
-      ? rating.rating_responses[0] ?? null
-      : rating.rating_responses ?? null;
-
-    return {
-      id: rating.id,
-      rating: rating.rating,
-      review: rating.review,
-      created_at: rating.created_at,
-      rider_id: rating.rider_id,
-      rides: ride,
-      profiles: profile,
-      rating_responses: response,
-    };
-  });
+  return (data ?? []).map((rating) => ({
+    ...rating,
+    rides: rating.rides?.[0] ?? null,
+    profiles: rating.profiles?.[0] ?? null,
+    rating_responses: rating.rating_responses?.[0] ?? null,
+  }));
 }
 
 export async function getDriverRatingSummary(driverId: string): Promise<RatingSummary> {

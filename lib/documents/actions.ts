@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { getProfileRole } from "@/lib/auth/access";
 
 export type DocumentType = "id_document" | "drivers_licence" | "profile_photo";
 export type DocumentState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<DocumentType, string>>; uploaded?: Partial<Record<DocumentType, { path: string; name: string }>> };
@@ -33,12 +34,22 @@ export async function uploadDocument(_prev: DocumentState, formData: FormData): 
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   if (profile?.role !== "driver") return { status: "error", message: "Only drivers can upload documents." };
 
-  const { data: existingDoc } = await supabase.from("driver_documents").select("file_path, reviewed_at").eq("user_id", userId).eq("document_type", documentType).maybeSingle();
-  if (existingDoc?.reviewed_at) return { status: "error", message: "This document was already reviewed. Contact support to update it." };
+  const { data: existingDoc, error: existingDocError } = await supabase
+    .from("driver_documents")
+    .select("file_path, reviewed_at, rejection_reason")
+    .eq("user_id", userId)
+    .eq("document_type", documentType)
+    .maybeSingle();
+  if (existingDocError) return { status: "error", message: "Could not check the existing document. Try again." };
+  if (existingDoc?.reviewed_at && !existingDoc.rejection_reason) {
+    return { status: "error", message: "Approved documents are locked. Contact support if one needs correction." };
+  }
 
   if (existingDoc?.file_path) {
-    await supabase.storage.from("driver-documents").remove([existingDoc.file_path]);
-    await supabase.from("driver_documents").delete().eq("user_id", userId).eq("document_type", documentType);
+    const { error: removeError } = await supabase.storage.from("driver-documents").remove([existingDoc.file_path]);
+    if (removeError) return { status: "error", message: "Could not replace the rejected document. Try again." };
+    const { error: deleteError } = await supabase.from("driver_documents").delete().eq("user_id", userId).eq("document_type", documentType);
+    if (deleteError) return { status: "error", message: "Could not replace the rejected document. Try again." };
   }
 
   const fileExt = file.name.split(".").pop() || "jpg";
@@ -48,7 +59,11 @@ export async function uploadDocument(_prev: DocumentState, formData: FormData): 
   if (uploadError) return { status: "error", message: "Could not upload file. Try again." };
 
   const { error: dbError } = await supabase.from("driver_documents").insert({ user_id: userId, document_type: documentType, file_path: filePath, file_name: file.name, file_size: file.size, mime_type: file.type });
-  if (dbError) { await supabase.storage.from("driver-documents").remove([filePath]); return { status: "error", message: "Could not save document. Try again." }; }
+  if (dbError) {
+    const { error: cleanupError } = await supabase.storage.from("driver-documents").remove([filePath]);
+    if (cleanupError) return { status: "error", message: "Could not save the document or clean up its uploaded file. Contact support." };
+    return { status: "error", message: "Could not save document. Try again." };
+  }
 
   return { status: "success", message: `${getDocumentLabel(documentType)} uploaded.`, uploaded: { [documentType]: { path: filePath, name: file.name } } };
 }
@@ -58,6 +73,9 @@ export async function deleteDocument(documentType: DocumentType): Promise<Docume
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "Sign in first." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only drivers can manage documents." };
 
   const { data: doc } = await supabase.from("driver_documents").select("file_path, reviewed_at").eq("user_id", userId).eq("document_type", documentType).maybeSingle();
   if (!doc) return { status: "error", message: "Document not found." };

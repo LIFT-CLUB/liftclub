@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { getProfileRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 
 export type RideState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"vehicleId" | "originAddress" | "destinationAddress" | "departureTime" | "availableSeats" | "pricePerSeat", string>> };
@@ -11,6 +12,9 @@ export async function getDriverRides() {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return [];
+  const { role, error } = await getProfileRole(supabase, userId);
+  if (error) throw new Error("Could not verify your account type.");
+  if (role !== "driver") return [];
   const { data } = await supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, status, notes, created_at, vehicles(id, make, model, year, colour, registration_number)`).eq("driver_id", userId).order("departure_time", { ascending: true });
   return data || [];
 }
@@ -34,6 +38,9 @@ export async function createRide(_prev: RideState, formData: FormData): Promise<
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "Sign in to publish a ride." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only driver accounts can publish rides." };
 
   const vehicleId = formData.get("vehicleId") as string;
   const originAddress = (formData.get("originAddress") as string)?.trim();
@@ -59,20 +66,45 @@ export async function createRide(_prev: RideState, formData: FormData): Promise<
   redirect("/account/driver/rides");
 }
 
+export async function startRide(rideId: string): Promise<RideState> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) return { status: "error", message: "Sign in first." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only driver accounts can start rides." };
+
+  const { data, error } = await supabase
+    .from("rides")
+    .update({ status: "in_progress", updated_at: new Date().toISOString() })
+    .eq("id", rideId)
+    .eq("driver_id", userId)
+    .eq("status", "scheduled")
+    .select("id")
+    .maybeSingle();
+
+  if (error) return { status: "error", message: "Could not start this ride. Try again." };
+  if (!data) return { status: "error", message: "This ride is no longer scheduled." };
+  revalidateRidePages(rideId);
+  return { status: "success", message: "Ride started. Location sharing is available if you opt in." };
+}
+
 export async function completeRide(rideId: string): Promise<RideState> {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "Sign in first." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only driver accounts can manage rides." };
 
-  const { data: ride } = await supabase.from("rides").select("driver_id, status").eq("id", rideId).maybeSingle();
-  if (!ride || ride.driver_id !== userId) return { status: "error", message: "Ride not found." };
-  if (ride.status !== "scheduled") return { status: "error", message: "Can only complete scheduled rides." };
-
-  const { error } = await supabase.from("rides").update({ status: "completed", updated_at: new Date().toISOString() }).eq("id", rideId);
+  const { data: completed, error } = await supabase.rpc("complete_driver_ride", {
+    target_ride_id: rideId,
+  });
   if (error) return { status: "error", message: "Could not mark ride as completed." };
-  await supabase.from("ride_requests").update({ status: "completed", updated_at: new Date().toISOString() }).eq("ride_id", rideId).eq("status", "accepted");
-  revalidatePath("/account/driver/rides");
+  if (!completed) return { status: "error", message: "Start the ride before completing it." };
+  revalidateRidePages(rideId);
   return { status: "success", message: "Ride marked as completed." };
 }
 
@@ -81,6 +113,9 @@ export async function getDriverEarnings() {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { total: 0, pending: 0, paid: 0, rides: [] };
+  const { role, error } = await getProfileRole(supabase, userId);
+  if (error) throw new Error("Could not verify your account type.");
+  if (role !== "driver") return { total: 0, pending: 0, paid: 0, rides: [] };
 
   const { data: rides } = await supabase.from("rides").select(`id, origin_address, destination_address, departure_time, price_per_seat, status, ride_requests!ride_id(seats_requested, status)`).eq("driver_id", userId).in("status", ["completed", "scheduled"]).order("departure_time", { ascending: false });
   const completedRides = (rides || []).filter((r) => r.status === "completed");
@@ -98,6 +133,9 @@ export async function requestToJoinRide(rideId: string, seats: number, pickupAdd
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "Sign in to request a ride." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "rider") return { status: "error", message: "Only customer accounts can request rides." };
 
   const { data: ride } = await supabase.from("rides").select("available_seats, status").eq("id", rideId).maybeSingle();
   if (!ride) return { status: "error", message: "Ride not found." };
@@ -111,4 +149,10 @@ export async function requestToJoinRide(rideId: string, seats: number, pickupAdd
   if (error) return { status: "error", message: "Could not send request. Try again." };
   revalidatePath("/account/rides");
   return { status: "success", message: "Request sent. Wait for the driver to respond." };
+}
+
+function revalidateRidePages(rideId: string) {
+  revalidatePath("/account/driver/rides");
+  revalidatePath(`/account/driver/rides/${rideId}`);
+  revalidatePath("/account/rides/[id]", "page");
 }

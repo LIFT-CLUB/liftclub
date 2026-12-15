@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { acceptRequest, rejectRequest } from "@/lib/driver/actions";
-import { completeRide } from "@/lib/rides/actions";
+import { completeRide, startRide, type RideState } from "@/lib/rides/actions";
 import type { RequestState } from "@/lib/driver/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon, CheckIcon, XIcon } from "@/app/_components/icons";
+import { LiveLocationSharing } from "@/app/account/_components/live-location-sharing";
 import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
+import { BookingConversation } from "@/app/account/_components/booking-conversation";
 import type { TrustedContact } from "@/lib/safety/actions";
 
 type Ride = {
@@ -50,10 +52,11 @@ type Props = {
   ride: Ride;
   requests: Request[];
   contacts: TrustedContact[];
+  currentUserId: string;
 };
 
-export function TripDetails({ ride, requests, contacts }: Props) {
-  const [actionState, setActionState] = useState<RequestState | null>(null);
+export function TripDetails({ ride, requests, contacts, currentUserId }: Props) {
+  const [actionState, setActionState] = useState<RequestState | RideState | null>(null);
   const [localRequests, setLocalRequests] = useState(requests);
   const [rideStatus, setRideStatus] = useState(ride.status);
 
@@ -65,6 +68,12 @@ export function TripDetails({ ride, requests, contacts }: Props) {
 
   const totalSeatsRequested = acceptedRequests.reduce((sum, r) => sum + r.seats_requested, 0);
   const remainingSeats = ride.available_seats - totalSeatsRequested;
+
+  async function handleStart() {
+    const result = await startRide(ride.id);
+    setActionState(result);
+    if (result.status === "success") setRideStatus("in_progress");
+  }
 
   async function handleAccept(requestId: string) {
     const result = await acceptRequest(requestId);
@@ -98,21 +107,12 @@ export function TripDetails({ ride, requests, contacts }: Props) {
   }
 
   const isPast = departure < new Date();
-  const canComplete = rideStatus === "scheduled" && isPast;
+  const canComplete = rideStatus === "in_progress" || (rideStatus === "scheduled" && isPast);
 
   return (
     <div className="space-y-6">
       {actionState?.message && (
         <Alert tone={actionState.status === "success" ? "success" : "error"}>{actionState.message}</Alert>
-      )}
-
-      {rideStatus === "scheduled" && acceptedRequests.length > 0 && (
-        <TripSafetyTools
-          origin={ride.origin_address}
-          destination={ride.destination_address}
-          departureTime={ride.departure_time}
-          contacts={contacts}
-        />
       )}
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
@@ -133,10 +133,18 @@ export function TripDetails({ ride, requests, contacts }: Props) {
           </span>
         </div>
 
+        {rideStatus === "scheduled" && (
+          <button
+            onClick={handleStart}
+            className="mt-4 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            Start ride
+          </button>
+        )}
         {canComplete && (
           <button
             onClick={handleComplete}
-            className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            className="mt-4 ml-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
           >
             Mark as Completed
           </button>
@@ -208,6 +216,18 @@ export function TripDetails({ ride, requests, contacts }: Props) {
         )}
       </div>
 
+      {rideStatus === "in_progress" && (
+        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} />
+      )}
+
+      <TripSafetyTools
+        rideId={ride.id}
+        origin={ride.origin_address}
+        destination={ride.destination_address}
+        departureTime={ride.departure_time}
+        contacts={contacts}
+      />
+
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-slate-900">Requests</h2>
 
@@ -233,7 +253,10 @@ export function TripDetails({ ride, requests, contacts }: Props) {
           <div className="mt-6 space-y-3">
             <p className="text-sm font-medium text-emerald-700">Accepted ({acceptedRequests.length})</p>
             {acceptedRequests.map((request) => (
-              <RequestCard key={request.id} request={request} showStatus />
+              <div key={request.id} className="space-y-3">
+                <RequestCard request={request} showStatus />
+                <BookingConversation bookingId={request.id} currentUserId={currentUserId} />
+              </div>
             ))}
           </div>
         )}

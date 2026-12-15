@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { SiteFooter } from "@/app/_components/site-footer";
 import { SiteHeader } from "@/app/_components/site-header";
 import { BookingDetails } from "./booking-details";
 import { createClient } from "@/lib/supabase/server";
-import { canRateBooking } from "@/lib/ratings/actions";
 
 export const metadata: Metadata = {
   title: "Booking Details | LiftClub",
@@ -22,6 +21,11 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   if (!userId) {
     notFound();
   }
+
+  const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
+  if (profileError) throw new Error("Could not verify your account type.");
+  if (profile?.role === "driver") redirect("/account/driver");
+  if (profile?.role !== "rider") redirect("/account");
 
   const { data: booking } = await supabase
     .from("ride_requests")
@@ -41,19 +45,14 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
     notFound();
   }
 
-  const { data: refundRequest } = await supabase
-    .from("refund_requests")
-    .select("id, status, reason, notes, created_at, reviewed_at")
-    .eq("booking_id", id)
-    .maybeSingle();
-
-  const ratingStatus = await canRateBooking(id);
-  const { data: contacts, error: contactsError } = await supabase
-    .from("trusted_contacts")
-    .select("id, name, phone")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: true });
-
+  const [{ data: refundRequest }, { data: contacts, error: contactsError }] = await Promise.all([
+    supabase
+      .from("refund_requests")
+      .select("id, status, reason, notes, created_at, reviewed_at")
+      .eq("booking_id", id)
+      .maybeSingle(),
+    supabase.from("trusted_contacts").select("id, name, phone").eq("user_id", userId).order("created_at", { ascending: true }),
+  ]);
   if (contactsError) throw new Error("Could not load trusted contacts.");
 
   return (
@@ -64,9 +63,8 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           <BookingDetails
             booking={booking}
             refundRequest={refundRequest}
-            canRate={ratingStatus.canRate}
-            existingRating={ratingStatus.existingRating}
             contacts={contacts ?? []}
+            currentUserId={userId}
           />
         </div>
       </main>

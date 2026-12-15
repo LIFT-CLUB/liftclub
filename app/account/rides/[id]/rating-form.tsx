@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { submitRating } from "@/lib/ratings/actions";
+import { useState } from "react";
+import { useActionState } from "react";
+import { submitRating, type RatingState } from "@/lib/ratings/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { StarIcon } from "@/app/_components/icons";
 

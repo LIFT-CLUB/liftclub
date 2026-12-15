@@ -6,7 +6,8 @@ import { cancelBooking, updateBookingNotes, type BookingState } from "@/lib/ride
 import { submitRefundRequest, type RefundState } from "@/lib/rider/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { MapPinIcon, ClockIcon, BanknoteIcon, UserIcon, XIcon } from "@/app/_components/icons";
-import { RatingForm } from "./rating-form";
+import { BookingConversation } from "@/app/account/_components/booking-conversation";
+import { LiveLocationSharing } from "@/app/account/_components/live-location-sharing";
 import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
 import type { TrustedContact } from "@/lib/safety/actions";
 
@@ -53,12 +54,11 @@ type RefundRequest = {
 type Props = {
   booking: Booking;
   refundRequest: RefundRequest;
-  canRate: boolean;
-  existingRating: number | null;
   contacts: TrustedContact[];
+  currentUserId: string;
 };
 
-export function BookingDetails({ booking, refundRequest, canRate, existingRating, contacts }: Props) {
+export function BookingDetails({ booking, refundRequest, contacts, currentUserId }: Props) {
   const ride = booking.rides?.[0];
 
   const [actionState, setActionState] = useState<BookingState | null>(null);
@@ -113,15 +113,6 @@ export function BookingDetails({ booking, refundRequest, canRate, existingRating
     <div className="space-y-6">
       {actionState?.message && (
         <Alert tone={actionState.status === "success" ? "success" : "error"}>{actionState.message}</Alert>
-      )}
-
-      {bookingStatus === "accepted" && ride.status === "scheduled" && (
-        <TripSafetyTools
-          origin={ride.origin_address}
-          destination={ride.destination_address}
-          departureTime={ride.departure_time}
-          contacts={contacts}
-        />
       )}
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
@@ -207,6 +198,23 @@ export function BookingDetails({ booking, refundRequest, canRate, existingRating
           </div>
         )}
       </div>
+
+      {ride.status === "in_progress" && bookingStatus === "accepted" && (
+        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} />
+      )}
+
+      {(bookingStatus === "accepted" || bookingStatus === "completed") && (
+        <BookingConversation bookingId={booking.id} currentUserId={currentUserId} />
+      )}
+
+      <TripSafetyTools
+        rideId={ride.id}
+        bookingId={booking.id}
+        origin={ride.origin_address}
+        destination={ride.destination_address}
+        departureTime={ride.departure_time}
+        contacts={contacts}
+      />
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-slate-900">Notes for the Driver</h2>
@@ -356,14 +364,6 @@ export function BookingDetails({ booking, refundRequest, canRate, existingRating
             </div>
           </div>
         </div>
-      )}
-
-      {canRate && ride.profiles?.[0] && (
-        <RatingForm
-          bookingId={booking.id}
-          driverName={ride.profiles[0].full_name}
-          existingRating={existingRating}
-        />
       )}
 
       <div className="flex items-center gap-3">
