@@ -47,6 +47,14 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
     .eq("ride_id", id)
     .order("created_at", { ascending: false });
 
+  const { data: contacts, error: contactsError } = await supabase
+    .from("trusted_contacts")
+    .select("id, name, phone")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true });
+
+  if (contactsError) throw new Error("Could not load trusted contacts.");
+
   return (
     <>
       <SiteHeader />
@@ -57,7 +65,11 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               Back to my rides
             </Link>
           </div>
-          <TripDetails ride={ride} requests={requests || []} />
+          <TripDetails
+            ride={ride}
+            requests={requests || []}
+            contacts={contacts ?? []}
+          />
         </div>
       </main>
       <SiteFooter />

@@ -48,6 +48,13 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
     .maybeSingle();
 
   const ratingStatus = await canRateBooking(id);
+  const { data: contacts, error: contactsError } = await supabase
+    .from("trusted_contacts")
+    .select("id, name, phone")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true });
+
+  if (contactsError) throw new Error("Could not load trusted contacts.");
 
   return (
     <>
@@ -59,6 +66,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
             refundRequest={refundRequest}
             canRate={ratingStatus.canRate}
             existingRating={ratingStatus.existingRating}
+            contacts={contacts ?? []}
           />
         </div>
       </main>

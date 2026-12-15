@@ -113,6 +113,18 @@ async function AccountDetails() {
             <p className="text-sm text-slate-500">View and manage your bookings</p>
           </div>
         </Link>
+        <Link
+          href="/account/safety"
+          className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 hover:bg-slate-50"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-100">
+            <ArrowRightIcon className="size-6 text-red-700" />
+          </div>
+          <div>
+            <p className="font-medium text-slate-900">Safety and trusted contacts</p>
+            <p className="text-sm text-slate-500">Manage contacts and emergency options</p>
+          </div>
+        </Link>
       </div>
 
       <form action={signOut} className="mt-8">

@@ -7,6 +7,8 @@ import { submitRefundRequest, type RefundState } from "@/lib/rider/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { MapPinIcon, ClockIcon, BanknoteIcon, UserIcon, XIcon } from "@/app/_components/icons";
 import { RatingForm } from "./rating-form";
+import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
+import type { TrustedContact } from "@/lib/safety/actions";
 
 type Booking = {
   id: string;
@@ -53,9 +55,10 @@ type Props = {
   refundRequest: RefundRequest;
   canRate: boolean;
   existingRating: number | null;
+  contacts: TrustedContact[];
 };
 
-export function BookingDetails({ booking, refundRequest, canRate, existingRating }: Props) {
+export function BookingDetails({ booking, refundRequest, canRate, existingRating, contacts }: Props) {
   const ride = booking.rides?.[0];
 
   const [actionState, setActionState] = useState<BookingState | null>(null);
@@ -110,6 +113,15 @@ export function BookingDetails({ booking, refundRequest, canRate, existingRating
     <div className="space-y-6">
       {actionState?.message && (
         <Alert tone={actionState.status === "success" ? "success" : "error"}>{actionState.message}</Alert>
+      )}
+
+      {bookingStatus === "accepted" && ride.status === "scheduled" && (
+        <TripSafetyTools
+          origin={ride.origin_address}
+          destination={ride.destination_address}
+          departureTime={ride.departure_time}
+          contacts={contacts}
+        />
       )}
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">

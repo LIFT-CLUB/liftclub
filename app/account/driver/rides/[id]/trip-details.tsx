@@ -6,6 +6,8 @@ import { completeRide } from "@/lib/rides/actions";
 import type { RequestState } from "@/lib/driver/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon, CheckIcon, XIcon } from "@/app/_components/icons";
+import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
+import type { TrustedContact } from "@/lib/safety/actions";
 
 type Ride = {
   id: string;
@@ -47,9 +49,10 @@ type Request = {
 type Props = {
   ride: Ride;
   requests: Request[];
+  contacts: TrustedContact[];
 };
 
-export function TripDetails({ ride, requests }: Props) {
+export function TripDetails({ ride, requests, contacts }: Props) {
   const [actionState, setActionState] = useState<RequestState | null>(null);
   const [localRequests, setLocalRequests] = useState(requests);
   const [rideStatus, setRideStatus] = useState(ride.status);
@@ -101,6 +104,15 @@ export function TripDetails({ ride, requests }: Props) {
     <div className="space-y-6">
       {actionState?.message && (
         <Alert tone={actionState.status === "success" ? "success" : "error"}>{actionState.message}</Alert>
+      )}
+
+      {rideStatus === "scheduled" && acceptedRequests.length > 0 && (
+        <TripSafetyTools
+          origin={ride.origin_address}
+          destination={ride.destination_address}
+          departureTime={ride.departure_time}
+          contacts={contacts}
+        />
       )}
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
