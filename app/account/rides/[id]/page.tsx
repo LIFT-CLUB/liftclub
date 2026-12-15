@@ -4,6 +4,7 @@ import { SiteFooter } from "@/app/_components/site-footer";
 import { SiteHeader } from "@/app/_components/site-header";
 import { BookingDetails } from "./booking-details";
 import { createClient } from "@/lib/supabase/server";
+import { canRateBooking } from "@/lib/ratings/actions";
 
 export const metadata: Metadata = {
   title: "Booking Details | LiftClub",
@@ -46,12 +47,19 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
     .eq("booking_id", id)
     .maybeSingle();
 
+  const ratingStatus = await canRateBooking(id);
+
   return (
     <>
       <SiteHeader />
       <main id="main" className="flex-1 bg-canvas">
         <div className="mx-auto max-w-3xl px-5 py-14 sm:px-8 sm:py-20">
-          <BookingDetails booking={booking} refundRequest={refundRequest} />
+          <BookingDetails
+            booking={booking}
+            refundRequest={refundRequest}
+            canRate={ratingStatus.canRate}
+            existingRating={ratingStatus.existingRating}
+          />
         </div>
       </main>
       <SiteFooter />

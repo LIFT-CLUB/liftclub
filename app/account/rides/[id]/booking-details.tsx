@@ -5,7 +5,8 @@ import Link from "next/link";
 import { cancelBooking, updateBookingNotes, type BookingState } from "@/lib/rider/actions";
 import { submitRefundRequest, type RefundState } from "@/lib/rider/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
-import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon, CheckIcon, XIcon } from "@/app/_components/icons";
+import { MapPinIcon, ClockIcon, BanknoteIcon, UserIcon, XIcon } from "@/app/_components/icons";
+import { RatingForm } from "./rating-form";
 
 type Booking = {
   id: string;
@@ -50,9 +51,11 @@ type RefundRequest = {
 type Props = {
   booking: Booking;
   refundRequest: RefundRequest;
+  canRate: boolean;
+  existingRating: number | null;
 };
 
-export function BookingDetails({ booking, refundRequest }: Props) {
+export function BookingDetails({ booking, refundRequest, canRate, existingRating }: Props) {
   const ride = booking.rides?.[0];
 
   const [actionState, setActionState] = useState<BookingState | null>(null);
@@ -341,6 +344,14 @@ export function BookingDetails({ booking, refundRequest }: Props) {
             </div>
           </div>
         </div>
+      )}
+
+      {canRate && ride.profiles?.[0] && (
+        <RatingForm
+          bookingId={booking.id}
+          driverName={ride.profiles[0].full_name}
+          existingRating={existingRating}
+        />
       )}
 
       <div className="flex items-center gap-3">
