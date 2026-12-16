@@ -15,11 +15,6 @@ export function WelcomeIllustration() {
           <filter id="phone-shadow" x="-30%" y="-20%" width="160%" height="150%">
             <feDropShadow dx="0" dy="12" stdDeviation="10" floodColor="#183a35" floodOpacity=".23" />
           </filter>
-          <pattern id="welcome-map-grid" width="88" height="72" patternUnits="userSpaceOnUse" patternTransform="rotate(-8)">
-            <rect width="88" height="72" fill="#eef1ed" />
-            <rect x="7" y="7" width="58" height="43" rx="3" fill="#ffffff" fillOpacity=".72" />
-            <path d="M0 58h88M67 0v72" fill="none" stroke="#dfe6e1" strokeWidth="8" />
-          </pattern>
           <clipPath id="front-screen">
             <rect x="423" y="82" width="154" height="337" rx="20" />
           </clipPath>
@@ -29,56 +24,21 @@ export function WelcomeIllustration() {
         </defs>
 
         <rect width="760" height="500" fill="url(#welcome-sky)" />
-        <rect width="760" height="500" fill="url(#welcome-map-grid)" opacity=".9" />
 
-        {/* Google-style map background */}
         <g aria-hidden="true">
-          <path d="M-30 425C112 390 202 404 324 350S574 220 790 188" fill="none" stroke="#c9d4d0" strokeWidth="44" />
-          <path d="M-30 425C112 390 202 404 324 350S574 220 790 188" fill="none" stroke="#ffffff" strokeWidth="34" />
-          <path d="M-30 425C112 390 202 404 324 350S574 220 790 188" fill="none" stroke="#dfe7e3" strokeWidth="2" />
-          <path d="M92-20C126 95 160 170 250 238S430 340 476 520" fill="none" stroke="#d0d8d4" strokeWidth="28" />
-          <path d="M92-20C126 95 160 170 250 238S430 340 476 520" fill="none" stroke="#ffffff" strokeWidth="20" />
-          <path d="M92-20C126 95 160 170 250 238S430 340 476 520" fill="none" stroke="#e2e8e5" strokeWidth="2" />
-
-          <path d="M-20 116H180q18 0 18 18v46q0 18 18 18h116" fill="none" stroke="#f7faf8" strokeWidth="13" />
-          <path d="M-20 116H180q18 0 18 18v46q0 18 18 18h116" fill="none" stroke="#dce4e0" strokeWidth="2" />
-          <path d="M355-20v78q0 18 18 18h90q18 0 18 18v84" fill="none" stroke="#f7faf8" strokeWidth="13" />
-          <path d="M355-20v78q0 18 18 18h90q18 0 18 18v84" fill="none" stroke="#dce4e0" strokeWidth="2" />
-
-          <g fill="#cfe5cf" fillOpacity=".95">
-            <rect x="18" y="36" width="92" height="50" rx="16" />
-            <rect x="208" y="52" width="70" height="54" rx="14" />
-            <rect x="610" y="42" width="112" height="82" rx="20" />
-            <rect x="665" y="310" width="74" height="112" rx="18" />
-            <rect x="40" y="322" width="120" height="62" rx="18" />
+          <g fill="#dcebe5">
+            <path d="M0 386V283h52v103zm61 0V241h59v145zm68 0V267h43v119zm53 0V218h62v168zm72 0V252h48v134zm58 0V288h54v98z" />
           </g>
-
-          <path d="M118 396C172 376 232 338 278 304S370 238 414 186" fill="none" stroke="#ffffff" strokeWidth="10" strokeLinecap="round" />
-          <path d="M118 396C172 376 232 338 278 304S370 238 414 186" fill="none" stroke="#0878d1" strokeWidth="5" strokeLinecap="round" />
-          <circle cx="118" cy="396" r="9" fill="#08785e" stroke="#fff" strokeWidth="4" />
-          <circle cx="414" cy="186" r="11" fill="#08785e" stroke="#fff" strokeWidth="4" />
-
-          <g fill="#68766f" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="600">
-            <text x="210" y="82">Sandton</text>
-            <text x="545" y="115">Rosebank</text>
-            <text x="294" y="270">Braamfontein</text>
-            <text x="620" y="375">Johannesburg</text>
+          <g fill="#fff" fillOpacity=".72">
+            <path d="M10 294h7v10h-7zm18 0h7v10h-7zm18 0h7v10h-7zm-36 20h7v10h-7zm18 0h7v10h-7zm18 0h7v10h-7zm-36 20h7v10h-7zm18 0h7v10h-7zm18 0h7v10h-7z" />
+            <path d="M72 253h8v11h-8zm19 0h8v11h-8zm19 0h8v11h-8zm-38 21h8v11h-8zm19 0h8v11h-8zm19 0h8v11h-8zm-38 21h8v11h-8zm19 0h8v11h-8zm19 0h8v11h-8z" />
+            <path d="M192 232h8v12h-8zm20 0h8v12h-8zm20 0h8v12h-8zm-40 22h8v12h-8zm20 0h8v12h-8zm20 0h8v12h-8zm-40 22h8v12h-8zm20 0h8v12h-8zm20 0h8v12h-8z" />
           </g>
         </g>
 
-        {/* Empty freeway in the foreground, with no vehicles */}
         <g aria-hidden="true">
-          <path d="M-90 520C82 486 176 452 312 390S586 278 850 164" fill="none" stroke="#9aa19d" strokeWidth="112" strokeLinecap="round" />
-          <path d="M-90 520C82 486 176 452 312 390S586 278 850 164" fill="none" stroke="#3f4743" strokeWidth="104" strokeLinecap="round" />
-          <path d="M-90 520C82 486 176 452 312 390S586 278 850 164" fill="none" stroke="#edf1ed" strokeWidth="5" strokeLinecap="round" />
-          <path d="M-90 520C82 486 176 452 312 390S586 278 850 164" fill="none" stroke="#cfd6d1" strokeWidth="3" strokeDasharray="34 28" strokeLinecap="round" />
-          <path d="M-90 520C82 486 176 452 312 390S586 278 850 164" fill="none" stroke="#aeb5b1" strokeWidth="2" strokeDasharray="3 22" strokeLinecap="round" />
-
-          <path d="M-90 470C82 438 176 404 312 342S586 230 850 116" fill="none" stroke="#e8ece8" strokeWidth="3" />
-          <path d="M-90 570C82 536 176 502 312 440S586 328 850 214" fill="none" stroke="#e8ece8" strokeWidth="3" />
-          <g stroke="#eef2ef" strokeWidth="5" strokeLinecap="round">
-            <path d="M8 506l18-8M78 488l18-7M148 470l18-8M218 449l18-9M288 424l18-10M358 398l18-11M428 370l18-12M498 342l18-12M568 314l18-12M638 286l18-12M708 258l18-12" />
-          </g>
+          <path d="M-70 480C36 453 196 489 258 424S269 340 205 293" fill="none" stroke="#bce2d7" strokeWidth="118" strokeLinecap="round" />
+          <path d="M-70 480C36 453 196 489 258 424S269 340 205 293" fill="none" stroke="#f8fcfa" strokeWidth="4" strokeDasharray="18 15" strokeLinecap="round" />
         </g>
 
         <g aria-hidden="true" transform="translate(180 315)">

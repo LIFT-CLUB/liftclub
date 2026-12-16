@@ -18,7 +18,19 @@ const text = (formData: FormData, key: string) => String(formData.get(key) ?? ""
 
 async function siteOrigin() {
   const h = await headers();
-  return h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
+  const requestOrigin =
+    h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
+  const url = new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || requestOrigin);
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("NEXT_PUBLIC_SITE_URL must use HTTP or HTTPS.");
+  }
+  return url.origin;
+}
+
+function logAuthFailure(action: string, error: { code?: string; status?: number; name?: string }) {
+  console.error(
+    `[auth.${action}] Supabase request failed code=${error.code ?? "unknown"} status=${error.status ?? "unknown"} name=${error.name ?? "unknown"}`,
+  );
 }
 
 function authErrorMessage(code: string | undefined, fallback: string) {
@@ -77,9 +89,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   });
 
   if (error) {
-    console.error(
-      `[auth.signUp] Supabase rejected signup code=${error.code ?? "unknown"} status=${error.status ?? "unknown"} name=${error.name}`,
-    );
+    logAuthFailure("signUp", error);
     return { status: "error", message: authErrorMessage(error.code, "We couldn't create your account. Please try again."), values };
   }
 
@@ -96,7 +106,10 @@ export async function resendConfirmation(_prev: FormState, formData: FormData): 
     email,
     options: { emailRedirectTo: `${await siteOrigin()}/auth/confirm?next=/account` },
   });
-  if (error) return { status: "error", message: authErrorMessage(error.code, "We couldn't resend the email. Try again shortly."), email };
+  if (error) {
+    logAuthFailure("resendConfirmation", error);
+    return { status: "error", message: authErrorMessage(error.code, "We couldn't resend the email. Try again shortly."), email };
+  }
   return { status: "sent", message: "Sent. Check your inbox and spam folder.", email };
 }
 
@@ -119,6 +132,7 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
+    logAuthFailure("signIn", error);
     return { status: "error", message: authErrorMessage(error.code, "We couldn't sign you in. Please try again."), values };
   }
 
@@ -143,8 +157,13 @@ export async function requestPasswordReset(_prev: FormState, formData: FormData)
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${await siteOrigin()}/auth/confirm?next=/reset-password`,
   });
-  if (error && (error.code === "over_email_send_rate_limit" || error.code === "over_request_rate_limit")) {
-    return { status: "error", message: authErrorMessage(error.code, ""), values: { email } };
+  if (error) {
+    logAuthFailure("requestPasswordReset", error);
+    return {
+      status: "error",
+      message: authErrorMessage(error.code, "We couldn't send a reset link right now. Please try again shortly."),
+      values: { email },
+    };
   }
 
   return { status: "sent", email };
@@ -161,6 +180,7 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
+    logAuthFailure("updatePassword", error);
     const message =
       error.name === "AuthSessionMissingError" || error.code === "session_not_found"
         ? "Your reset link has expired."
@@ -199,6 +219,7 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
 
   const { error: updateError } = await supabase.auth.updateUser({ password });
   if (updateError) {
+    logAuthFailure("changePassword", updateError);
     return {
       status: "error",
       message: authErrorMessage(updateError.code, "We couldn't update your password. Please try again."),
@@ -231,7 +252,10 @@ export async function signInWithGoogle(formData: FormData) {
       redirectTo: `${await siteOrigin()}/auth/callback?next=/account`,
     },
   });
-  if (error || !data.url) redirect("/sign-in?error=google");
+  if (error || !data.url) {
+    if (error) logAuthFailure("signInWithGoogle", error);
+    redirect("/sign-in?error=google");
+  }
   redirect(data.url);
 }
 
