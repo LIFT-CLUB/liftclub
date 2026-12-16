@@ -23,10 +23,9 @@ type Vehicle = {
 
 type Props = {
   vehicles: Vehicle[];
-  isApproved: boolean;
 };
 
-export function VehiclesSection({ vehicles, isApproved }: Props) {
+export function VehiclesSection({ vehicles }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
   const [state, formAction, isPending] = useActionState(saveVehicle, {});

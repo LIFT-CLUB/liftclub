@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useActionState } from "react";
-import { respondToReview, type RatingState, type DriverRating } from "@/lib/ratings/actions";
+import { respondToReview, type DriverRating } from "@/lib/ratings/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { StarIcon, UserIcon, MapPinIcon } from "@/app/_components/icons";
 
@@ -149,7 +149,7 @@ function ReviewCard({ rating }: { rating: DriverRating }) {
                     name="response"
                     rows={2}
                     maxLength={300}
-                    placeholder="Write your response..."
+                    placeholder="Write your response"
                     className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                   />
                   {state.errors?.review && (
@@ -161,7 +161,7 @@ function ReviewCard({ rating }: { rating: DriverRating }) {
                       disabled={isPending}
                       className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
                     >
-                      {isPending ? "Saving..." : "Submit"}
+                      {isPending ? "Saving" : "Submit"}
                     </button>
                     <button
                       type="button"

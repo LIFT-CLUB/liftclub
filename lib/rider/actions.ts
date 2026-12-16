@@ -39,12 +39,10 @@ export async function cancelBooking(bookingId: string): Promise<BookingState> {
   if (ride.status === "cancelled") return { status: "error", message: "This ride has been cancelled by the driver." };
   if (new Date(ride.departure_time) < new Date()) return { status: "error", message: "Cannot cancel a ride that has already departed." };
 
-  const { error } = await supabase.from("ride_requests").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", bookingId);
-  if (error) return { status: "error", message: "Could not cancel booking. Try again." };
-
-  if (booking.status === "accepted") {
-    await supabase.rpc("increment_available_seats", { ride_id: booking.ride_id, seats: booking.seats_requested });
-  }
+  const { data: cancelled, error } = await supabase.rpc("cancel_ride_request", {
+    target_request_id: bookingId,
+  });
+  if (error || !cancelled) return { status: "error", message: "Could not cancel booking. Try again." };
 
   revalidatePath("/account/rides");
   return { status: "success", message: "Booking cancelled successfully." };

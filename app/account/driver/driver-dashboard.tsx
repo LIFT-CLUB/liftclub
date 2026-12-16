@@ -240,7 +240,7 @@ export function DriverDashboard({ firstName, driverStatus, documents, vehicles, 
           <DocumentsSection documents={documents} driverStatus={driverStatus} />
         )}
         {activeTab === "vehicles" && (
-          <VehiclesSection vehicles={vehicles} isApproved={isApproved} />
+          <VehiclesSection vehicles={vehicles} />
         )}
         {activeTab === "payout" && (
           <PayoutSection payout={payout} isApproved={isApproved} />

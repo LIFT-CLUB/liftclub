@@ -45,13 +45,6 @@ export function RequestsSection() {
     return () => { mounted = false; };
   }, []);
 
-  async function loadRequests() {
-    setLoading(true);
-    const data = await getRideRequests();
-    setRequests(data as RideRequest[]);
-    setLoading(false);
-  }
-
   async function handleAccept(requestId: string) {
     const result = await acceptRequest(requestId);
     setActionState(result);

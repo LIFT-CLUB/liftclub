@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useActionState } from "react";
-import { submitRating, type RatingState } from "@/lib/ratings/actions";
+import { submitRating } from "@/lib/ratings/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { StarIcon } from "@/app/_components/icons";
 
@@ -84,7 +84,7 @@ export function RatingForm({ bookingId, driverName, existingRating }: Props) {
             name="review"
             rows={3}
             maxLength={500}
-            placeholder="Share your experience with other riders..."
+            placeholder="Share your experience with other riders"
             className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
           />
           {state.errors?.review && (
@@ -97,7 +97,7 @@ export function RatingForm({ bookingId, driverName, existingRating }: Props) {
           disabled={isPending || selectedRating === 0}
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
         >
-          {isPending ? "Submitting..." : existingRating ? "Update Rating" : "Submit Rating"}
+          {isPending ? "Submitting" : existingRating ? "Update Rating" : "Submit Rating"}
         </button>
       </form>
     </div>

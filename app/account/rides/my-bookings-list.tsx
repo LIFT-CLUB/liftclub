@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { MapPinIcon, ClockIcon, CarIcon, UserIcon, BanknoteIcon, XIcon } from "@/app/_components/icons";
+import { ClockIcon, CarIcon, UserIcon, BanknoteIcon } from "@/app/_components/icons";
 
 type Booking = {
   id: string;
@@ -96,7 +95,6 @@ function BookingCard({ booking }: { booking: Booking }) {
   }
 
   const departure = new Date(ride.departure_time);
-  const isPast = departure < new Date();
   const isCancelled = booking.status === "cancelled" || ride.status === "cancelled";
 
   const statusColor = isCancelled

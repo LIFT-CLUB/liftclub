@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { saveDriverInfo, type DriverInfoState } from "@/lib/driver/actions";
+import { saveDriverInfo } from "@/lib/driver/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { UserIcon } from "@/app/_components/icons";
 
@@ -35,7 +35,7 @@ export function DriverInfoSection({ driverInfo }: Props) {
       <form action={action} className="space-y-5">
         <div>
           <label htmlFor="bio" className="block text-sm font-medium text-slate-700">A bit about yourself</label>
-          <textarea id="bio" name="bio" rows={3} defaultValue={driverInfo?.bio || ""} maxLength={500} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100" placeholder="I've been driving for 10 years and enjoy chatting about sports..." />
+          <textarea id="bio" name="bio" rows={3} defaultValue={driverInfo?.bio || ""} maxLength={500} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100" placeholder="I've been driving for 10 years and enjoy chatting about sports." />
         </div>
 
         <div>

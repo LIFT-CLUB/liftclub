@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { savePayout, type PayoutState } from "@/lib/driver/actions";
+import { savePayout } from "@/lib/driver/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { BanknoteIcon } from "@/app/_components/icons";
 

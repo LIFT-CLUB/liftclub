@@ -51,7 +51,7 @@ create type public.ride_status as enum ('scheduled', 'in_progress', 'completed',
 
 create table public.rides (
   id uuid primary key default gen_random_uuid(),
-  driver_id uuid not null references auth.users(id) on delete cascade,
+  driver_id uuid not null references public.profiles(id) on delete cascade,
   vehicle_id uuid not null references public.vehicles(id) on delete restrict,
   origin_address text not null,
   origin_lat float,
@@ -87,7 +87,7 @@ create type public.request_status as enum ('pending', 'accepted', 'rejected', 'c
 create table public.ride_requests (
   id uuid primary key default gen_random_uuid(),
   ride_id uuid not null references public.rides(id) on delete cascade,
-  rider_id uuid not null references auth.users(id) on delete cascade,
+  rider_id uuid not null references public.profiles(id) on delete cascade,
   seats_requested integer not null default 1,
   pickup_address text,
   pickup_lat float,
@@ -134,7 +134,8 @@ create policy "Drivers update requests for their rides"
 
 create policy "Riders cancel their pending requests"
   on public.ride_requests for update
-  using (auth.uid() = rider_id and status = 'pending');
+  using (auth.uid() = rider_id and status in ('pending', 'accepted'))
+  with check (auth.uid() = rider_id and status in ('pending', 'accepted', 'cancelled'));
 
 create table public.driver_info (
   id uuid primary key default gen_random_uuid(),
