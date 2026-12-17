@@ -32,6 +32,7 @@ export function NotificationList({ notifications: initialNotifications, role }: 
 
   function getHref(notification: UserNotification) {
     if (notification.notification_type === "safety_report" && role === "admin") return "/admin/incidents";
+    if (notification.notification_type === "driver_verification" && role === "driver") return "/account/driver";
     if (role === "driver" && notification.ride_id) return `/account/driver/rides/${notification.ride_id}`;
     if (notification.booking_id && role === "rider") return `/account/rides/${notification.booking_id}`;
     return null;

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getProfileRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 
-export type RideState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"vehicleId" | "originAddress" | "destinationAddress" | "departureTime" | "availableSeats" | "pricePerSeat", string>> };
+export type RideState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"vehicleId" | "originAddress" | "destinationAddress" | "departureTime" | "availableSeats" | "pricePerSeat" | "pickupAddress" | "notes", string>> };
 
 export async function getAvailableRideSuggestions() {
   const supabase = await createClient();
@@ -13,6 +13,7 @@ export async function getAvailableRideSuggestions() {
     .from("rides")
     .select("origin_address, destination_address")
     .eq("status", "scheduled")
+    .gt("available_seats", 0)
     .gte("departure_time", new Date().toISOString())
     .order("departure_time", { ascending: true })
     .limit(100);
@@ -73,7 +74,7 @@ export async function getAvailableRides(params?: {
   seats?: number;
 }) {
   const supabase = await createClient();
-  let query = supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, notes, profiles!driver_id(id, full_name), vehicles(id, make, model, year, colour)`).eq("status", "scheduled").gte("departure_time", new Date().toISOString()).order("departure_time", { ascending: true });
+  let query = supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, notes, profiles!driver_id(id, full_name), vehicles(id, make, model, year, colour)`).eq("status", "scheduled").gt("available_seats", 0).gte("departure_time", new Date().toISOString()).order("departure_time", { ascending: true });
   if (params?.origin) query = query.ilike("origin_address", `%${params.origin}%`);
   if (params?.destination) query = query.ilike("destination_address", `%${params.destination}%`);
   if (params?.seats) query = query.gte("available_seats", params.seats);
@@ -217,17 +218,35 @@ export async function requestToJoinRide(rideId: string, seats: number, pickupAdd
   const { role, error: roleError } = await getProfileRole(supabase, userId);
   if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
   if (role !== "rider") return { status: "error", message: "Only customer accounts can request rides." };
+  if (!Number.isInteger(seats) || seats < 1 || seats > 4) {
+    return { status: "error", message: "Request between one and four seats." };
+  }
+  const cleanPickup = pickupAddress?.trim() || "";
+  const cleanNotes = notes?.trim() || "";
+  if (cleanPickup.length > 250) {
+    return { status: "error", errors: { pickupAddress: "Use 250 characters or fewer." } };
+  }
+  if (cleanNotes.length > 500) {
+    return { status: "error", errors: { notes: "Use 500 characters or fewer." } };
+  }
 
-  const { data: ride } = await supabase.from("rides").select("available_seats, status").eq("id", rideId).maybeSingle();
-  if (!ride) return { status: "error", message: "Ride not found." };
-  if (ride.status !== "scheduled") return { status: "error", message: "This ride is no longer available." };
-  if (seats > ride.available_seats) return { status: "error", message: `Only ${ride.available_seats} seat(s) available.` };
-
-  const { data: existing } = await supabase.from("ride_requests").select("id").eq("ride_id", rideId).eq("rider_id", userId).maybeSingle();
-  if (existing) return { status: "error", message: "You already requested this ride." };
-
-  const { error } = await supabase.from("ride_requests").insert({ ride_id: rideId, rider_id: userId, seats_requested: seats, pickup_address: pickupAddress || null, notes: notes || null });
-  if (error) return { status: "error", message: "Could not send request. Try again." };
+  const { data, error } = await supabase.rpc("request_to_join_ride", {
+    target_ride_id: rideId,
+    requested_seats: seats,
+    requested_pickup_address: cleanPickup || null,
+    requested_notes: cleanNotes || null,
+  });
+  if (error) {
+    if (error.code === "23505") return { status: "error", message: "You already requested this ride." };
+    return { status: "error", message: "Could not send request. Try again." };
+  }
+  if (data === "not_found") return { status: "error", message: "Ride not found." };
+  if (data === "not_available") return { status: "error", message: "This ride is no longer available." };
+  if (data === "own_ride") return { status: "error", message: "You cannot request a seat on your own ride." };
+  if (data === "not_enough_seats") return { status: "error", message: "There are not enough seats available." };
+  if (data === "invalid_seats") return { status: "error", message: "Request between one and four seats." };
+  if (data === "invalid_details") return { status: "error", message: "Check your pickup location and notes." };
+  if (data !== "sent") return { status: "error", message: "Could not confirm your ride request. Refresh and try again." };
   revalidatePath("/account/rides");
   return { status: "success", message: "Request sent. Wait for the driver to respond." };
 }

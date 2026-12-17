@@ -130,22 +130,67 @@ export function LiveLocationSharing({ rideId, currentUserId }: Props) {
             const isOwnLocation = location.user_id === currentUserId;
             const isStale = now > 0 && now - new Date(location.updated_at).getTime() > 60000;
             const mapUrl = `https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=16/${location.latitude}/${location.longitude}`;
+            const south = Math.max(-90, location.latitude - 0.01);
+            const north = Math.min(90, location.latitude + 0.01);
+            const west = Math.max(-180, location.longitude - 0.01);
+            const east = Math.min(180, location.longitude + 0.01);
+            const mapParams = new URLSearchParams({
+              bbox: `${west},${south},${east},${north}`,
+              layer: "mapnik",
+              marker: `${location.latitude},${location.longitude}`,
+            });
+            const embedUrl = `https://www.openstreetmap.org/export/embed.html?${mapParams.toString()}`;
             return (
-              <li key={location.user_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
-                <div>
-                  <p className="text-sm font-medium text-slate-900">{isOwnLocation ? "Your location" : "Trip participant"}</p>
-                  <p className="text-xs text-slate-500">
-                    {isStale ? "Last location is over a minute old" : `Updated ${new Date(location.updated_at).toLocaleTimeString()}`}
-                  </p>
+              <li key={location.user_id} className="rounded-xl border border-slate-200 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-slate-900">{isOwnLocation ? "Your location" : "Trip participant"}</p>
+                    <p className="text-xs text-slate-500">
+                      {isStale ? "Last location is over a minute old" : `Updated ${new Date(location.updated_at).toLocaleTimeString()}`}
+                    </p>
+                  </div>
+                  <a href={mapUrl} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-700 underline underline-offset-2">
+                    Open map
+                  </a>
                 </div>
-                <a href={mapUrl} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-700 underline underline-offset-2">
-                  Open map
-                </a>
+                <SharedLocationMap
+                  embedUrl={embedUrl}
+                  title={`Map showing ${isOwnLocation ? "your" : "a trip participant's"} shared location`}
+                />
               </li>
             );
           })}
         </ul>
       )}
     </section>
+  );
+}
+
+function SharedLocationMap({ embedUrl, title }: { embedUrl: string; title: string }) {
+  const [isVisible, setIsVisible] = useState(false);
+
+  return (
+    <div className="mt-3">
+      <p className="text-xs text-slate-500">
+        Loading the map sends this shared location to OpenStreetMap.
+      </p>
+      <button
+        type="button"
+        onClick={() => setIsVisible((visible) => !visible)}
+        aria-expanded={isVisible}
+        className="mt-2 text-sm font-medium text-brand-700 underline underline-offset-2"
+      >
+        {isVisible ? "Hide map preview" : "Load map preview"}
+      </button>
+      {isVisible && (
+        <iframe
+          title={title}
+          src={embedUrl}
+          loading="lazy"
+          className="mt-3 h-48 w-full rounded-lg border-0"
+          referrerPolicy="no-referrer"
+        />
+      )}
+    </div>
   );
 }

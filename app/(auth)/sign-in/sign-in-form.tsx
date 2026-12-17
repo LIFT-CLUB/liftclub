@@ -2,68 +2,164 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useActionState } from "react";
-import { signIn, signInWithGoogle, type FormState } from "@/lib/auth/actions";
+import { Suspense, useActionState, useState } from "react";
+import {
+  requestEmailOtp,
+  signIn,
+  signInWithGoogle,
+  verifyEmailOtp,
+  type FormState,
+} from "@/lib/auth/actions";
 import { Alert, Field, SubmitButton } from "../_components/form-ui";
 
 export function SignInForm() {
-  const [state, action] = useActionState<FormState, FormData>(signIn, {});
+  const [method, setMethod] = useState<"password" | "email-code">("password");
 
   return (
-    <form action={action} noValidate className="space-y-5">
-      {state.message ? (
-        <Alert>{state.message}</Alert>
+    <div className="space-y-5">
+      {method === "password" ? (
+        <PasswordSignIn onUseEmailCode={() => setMethod("email-code")} />
       ) : (
-        <Suspense>
-          <LinkError />
-        </Suspense>
+        <EmailCodeSignIn onUsePassword={() => setMethod("password")} />
       )}
-      <Suspense>
-        <NextInput />
-      </Suspense>
-
-      <Field
-        name="email"
-        label="Email address"
-        type="email"
-        autoComplete="email"
-        inputMode="email"
-        required
-        defaultValue={state.values?.email}
-        error={state.errors?.email}
-      />
-      <Field
-        name="password"
-        label="Password"
-        type="password"
-        autoComplete="current-password"
-        required
-        error={state.errors?.password}
-        labelAside={
-          <Link href="/forgot-password" className="text-sm font-medium text-brand-700 hover:text-brand-800">
-            Forgot password?
-          </Link>
-        }
-      />
-
-      <SubmitButton pendingLabel="Signing in…">Sign in</SubmitButton>
       <div className="relative py-1 text-center text-xs text-slate-400">
         <span className="bg-white px-2">or</span>
         <span aria-hidden="true" className="absolute inset-x-0 top-1/2 -z-10 border-t border-slate-200" />
       </div>
-      <button
-        type="submit"
-        formAction={signInWithGoogle}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-      >
-        <span aria-hidden="true" className="text-base font-bold text-brand-600">G</span>
-        Continue with Google
-      </button>
-    </form>
+      <form action={signInWithGoogle}>
+        <button
+          type="submit"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+        >
+          <span aria-hidden="true" className="text-base font-bold text-brand-600">G</span>
+          Continue with Google
+        </button>
+      </form>
+    </div>
   );
 }
 
-// Reads the URL, so it renders in the browser behind its own Suspense boundary.
+function PasswordSignIn({ onUseEmailCode }: { onUseEmailCode: () => void }) {
+  const [state, action] = useActionState<FormState, FormData>(signIn, {});
+
+  return (
+    <>
+      <form action={action} noValidate className="space-y-5">
+        {state.message ? <Alert>{state.message}</Alert> : <Suspense><LinkError /></Suspense>}
+        <Suspense>
+          <NextInput />
+        </Suspense>
+        <Field
+          name="email"
+          label="Email address"
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          required
+          defaultValue={state.values?.email}
+          error={state.errors?.email}
+        />
+        <Field
+          name="password"
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          required
+          error={state.errors?.password}
+          labelAside={
+            <Link href="/forgot-password" className="text-sm font-medium text-brand-700 hover:text-brand-800">
+              Forgot password?
+            </Link>
+          }
+        />
+        <SubmitButton pendingLabel="Signing in…">Sign in</SubmitButton>
+      </form>
+      <button
+        type="button"
+        onClick={onUseEmailCode}
+        className="w-full text-center text-sm font-semibold text-brand-700 hover:text-brand-800"
+      >
+        Sign in with an email code
+      </button>
+    </>
+  );
+}
+
+function EmailCodeSignIn({ onUsePassword }: { onUsePassword: () => void }) {
+  const [requestState, requestAction] = useActionState<FormState, FormData>(requestEmailOtp, {});
+  const [verifyState, verifyAction] = useActionState<FormState, FormData>(verifyEmailOtp, {});
+
+  if (requestState.status === "sent" && requestState.email) {
+    return (
+      <>
+        <Alert tone="info">
+          We sent a 6-digit sign-in code to <strong>{requestState.email}</strong>. It may take a minute to arrive.
+        </Alert>
+        {verifyState.message && <Alert>{verifyState.message}</Alert>}
+        <form action={verifyAction} noValidate className="space-y-5">
+          <Suspense>
+            <NextInput />
+          </Suspense>
+          <input type="hidden" name="email" value={requestState.email} />
+          <Field
+            name="code"
+            label="Email code"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            required
+            autoFocus
+            error={verifyState.errors?.code}
+          />
+          <SubmitButton pendingLabel="Verifying…">Verify and sign in</SubmitButton>
+        </form>
+        <form action={requestAction}>
+          <input type="hidden" name="email" value={requestState.email} />
+          <SubmitButton pendingLabel="Sending…">Resend code</SubmitButton>
+        </form>
+        <button
+          type="button"
+          onClick={onUsePassword}
+          className="w-full text-center text-sm font-semibold text-brand-700 hover:text-brand-800"
+        >
+          Use password instead
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <form action={requestAction} noValidate className="space-y-5">
+        {requestState.message ? <Alert>{requestState.message}</Alert> : <Suspense><LinkError /></Suspense>}
+        <Suspense>
+          <NextInput />
+        </Suspense>
+        <Field
+          name="email"
+          label="Email address"
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          required
+          defaultValue={requestState.values?.email}
+          error={requestState.errors?.email}
+        />
+        <SubmitButton pendingLabel="Sending code…">Email me a sign-in code</SubmitButton>
+      </form>
+      <button
+        type="button"
+        onClick={onUsePassword}
+        className="w-full text-center text-sm font-semibold text-brand-700 hover:text-brand-800"
+      >
+        Use password instead
+      </button>
+    </>
+  );
+}
+
 function NextInput() {
   const next = useSearchParams().get("next");
   return next ? <input type="hidden" name="next" value={next} /> : null;

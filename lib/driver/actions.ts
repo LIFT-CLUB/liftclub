@@ -277,18 +277,19 @@ export async function acceptRequest(requestId: string): Promise<RequestState> {
   if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
   if (role !== "driver") return { status: "error", message: "Only driver accounts can respond to ride requests." };
 
-  const { data: request } = await supabase.from("ride_requests").select("ride_id, seats_requested, rides!inner(driver_id, available_seats)").eq("id", requestId).maybeSingle();
-  if (!request) return { status: "error", message: "Request not found." };
-
-  const ride = Array.isArray(request.rides) ? request.rides[0] : request.rides as { driver_id: string; available_seats: number };
-  if (!ride || ride.driver_id !== userId) return { status: "error", message: "Not your ride." };
-  if (ride.available_seats < request.seats_requested) return { status: "error", message: "Not enough seats available." };
-
-  const { error } = await supabase.from("ride_requests").update({ status: "accepted", updated_at: new Date().toISOString() }).eq("id", requestId);
-  if (error) return { status: "error", message: "Could not accept request." };
-
-  await supabase.from("rides").update({ available_seats: ride.available_seats - request.seats_requested }).eq("id", request.ride_id);
+  const { data, error } = await supabase.rpc("respond_to_ride_request", {
+    target_request_id: requestId,
+    decision: "accept",
+  });
+  if (error) return { status: "error", message: "Could not accept request. Refresh and try again." };
+  if (data === "not_found") return { status: "error", message: "Request not found." };
+  if (data === "not_your_ride") return { status: "error", message: "Not your ride." };
+  if (data === "not_pending") return { status: "error", message: "This request has already been answered." };
+  if (data === "ride_closed") return { status: "error", message: "This ride is no longer accepting requests." };
+  if (data === "not_enough_seats") return { status: "error", message: "Not enough seats available." };
+  if (data !== "accepted") return { status: "error", message: "Could not confirm request acceptance. Refresh and try again." };
   revalidatePath("/account/driver");
+  revalidatePath("/account/rides");
   return { status: "success", message: "Request accepted." };
 }
 
@@ -301,14 +302,17 @@ export async function rejectRequest(requestId: string): Promise<RequestState> {
   if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
   if (role !== "driver") return { status: "error", message: "Only driver accounts can respond to ride requests." };
 
-  const { data: request } = await supabase.from("ride_requests").select("rides!inner(driver_id)").eq("id", requestId).maybeSingle();
-  if (!request) return { status: "error", message: "Request not found." };
-
-  const ride = Array.isArray(request.rides) ? request.rides[0] : request.rides as { driver_id: string };
-  if (!ride || ride.driver_id !== userId) return { status: "error", message: "Not your ride." };
-
-  const { error } = await supabase.from("ride_requests").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("id", requestId);
-  if (error) return { status: "error", message: "Could not reject request." };
+  const { data, error } = await supabase.rpc("respond_to_ride_request", {
+    target_request_id: requestId,
+    decision: "reject",
+  });
+  if (error) return { status: "error", message: "Could not reject request. Refresh and try again." };
+  if (data === "not_found") return { status: "error", message: "Request not found." };
+  if (data === "not_your_ride") return { status: "error", message: "Not your ride." };
+  if (data === "not_pending") return { status: "error", message: "This request has already been answered." };
+  if (data === "ride_closed") return { status: "error", message: "This ride is no longer accepting requests." };
+  if (data !== "rejected") return { status: "error", message: "Could not confirm request rejection. Refresh and try again." };
   revalidatePath("/account/driver");
+  revalidatePath("/account/rides");
   return { status: "success", message: "Request rejected." };
 }

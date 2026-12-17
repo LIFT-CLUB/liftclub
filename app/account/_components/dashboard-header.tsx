@@ -17,20 +17,24 @@ export function DashboardHeader({
           { href: "/account/driver/rides", label: "My rides", show: driverApproved },
           { href: "/account/driver/earnings", label: "Earnings", show: driverApproved },
           { href: "#driver-profile", label: "Driver profile", show: true },
+          { href: "/account/profile", label: "Profile settings", show: true },
           { href: "/account/notifications", label: "Notifications", show: true },
           { href: "/account/safety", label: "Safety and trusted contacts", show: true },
           { href: "/account/change-password", label: "Change password", show: true },
         ]
       : role === "admin"
         ? [
+            { href: "/admin", label: "Admin dashboard", show: true },
             { href: "/admin/driver-verification", label: "Driver verification", show: true },
             { href: "/admin/incidents", label: "Safety reports", show: true },
+            { href: "/account/profile", label: "Profile settings", show: true },
             { href: "/account/change-password", label: "Change password", show: true },
           ]
         : [
             { href: "/account/rides", label: "My bookings", show: true },
             { href: "/account/notifications", label: "Notifications", show: true },
             { href: "/account/safety", label: "Safety and trusted contacts", show: true },
+            { href: "/account/profile", label: "Profile settings", show: true },
             { href: "#account-details", label: "Account details", show: true },
             { href: "/account/change-password", label: "Change password", show: true },
           ];

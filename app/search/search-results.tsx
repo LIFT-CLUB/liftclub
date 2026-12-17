@@ -51,16 +51,16 @@ function RideCard({ ride }: { ride: Ride }) {
           <div>
             <label className="block text-sm font-medium text-slate-700">Number of Seats</label>
             <select value={seats} onChange={(e) => setSeats(parseInt(e.target.value, 10))} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-              {Array.from({ length: Math.min(ride.available_seats, 8) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} seat{n > 1 ? "s" : ""}</option>)}
+              {Array.from({ length: Math.min(ride.available_seats, 4) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} seat{n > 1 ? "s" : ""}</option>)}
             </select>
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700">Pickup Location</label>
-            <input type="text" value={pickup} onChange={(e) => setPickup(e.target.value)} placeholder="Where should the driver pick you up?" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <input type="text" value={pickup} onChange={(e) => setPickup(e.target.value)} maxLength={250} placeholder="Where should the driver pick you up?" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700">Notes (optional)</label>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
           <div className="flex gap-3">
             <button onClick={handleBooking} className="flex-1 rounded-lg bg-brand-600 py-2 text-sm font-medium text-white hover:bg-brand-700">Send Request</button>

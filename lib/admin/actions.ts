@@ -41,6 +41,13 @@ export type AdminIncidentRecord = {
   created_at: string;
 };
 
+export type AdminDashboardStats = {
+  totalUsers: number;
+  pendingDrivers: number;
+  openIncidents: number;
+  unreadNotifications: number;
+};
+
 async function getAdminClient() {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
@@ -51,6 +58,39 @@ async function getAdminClient() {
   if (error) throw new Error("Could not verify administrator access.");
   if (role !== "admin") throw new Error("Administrator access is required.");
   return { supabase, userId };
+}
+
+export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
+  const { supabase, userId } = await getAdminClient();
+  const [users, drivers, incidents, notifications] = await Promise.all([
+    supabase.from("profiles").select("id", { count: "exact", head: true }),
+    supabase
+      .from("profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "driver")
+      .eq("driver_status", "pending"),
+    supabase
+      .from("incident_reports")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["open", "reviewing"]),
+    supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .is("read_at", null),
+  ]);
+
+  if (users.error) throw new Error("Could not load the user total.");
+  if (drivers.error) throw new Error("Could not load the pending driver total.");
+  if (incidents.error) throw new Error("Could not load the open incident total.");
+  if (notifications.error) throw new Error("Could not load the unread notification total.");
+
+  return {
+    totalUsers: users.count ?? 0,
+    pendingDrivers: drivers.count ?? 0,
+    openIncidents: incidents.count ?? 0,
+    unreadNotifications: notifications.count ?? 0,
+  };
 }
 
 export async function getDriverVerificationQueue(): Promise<DriverVerificationRecord[]> {

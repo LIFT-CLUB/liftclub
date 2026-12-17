@@ -1,7 +1,9 @@
 export const ROLES = ["rider", "driver"] as const;
 export type Role = (typeof ROLES)[number];
 
-export const isRole = (value: unknown): value is Role => ROLES.includes(value as Role);
+const ROLE_SET = new Set<string>(ROLES);
+
+export const isRole = (value: unknown): value is Role => typeof value === "string" && ROLE_SET.has(value);
 
 export const PASSWORD_RULES = [
   { id: "length", label: "At least 8 characters", test: (p: string) => p.length >= 8 },
@@ -28,9 +30,15 @@ export function normalisePhone(input: string): string | undefined {
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function safeNextPath(value: unknown, fallback = "/account"): string {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")
-    ? value
-    : fallback;
+  if (typeof value !== "string" || !value.startsWith("/") || value.includes("\\")) return fallback;
+
+  try {
+    const url = new URL(value, "https://liftclub.invalid");
+    if (url.origin !== "https://liftclub.invalid") return fallback;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return fallback;
+  }
 }
 
 export function dashboardPathForRole(role: Role): string {

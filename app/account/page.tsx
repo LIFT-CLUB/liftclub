@@ -72,6 +72,13 @@ async function AccountDetails() {
           {role === "admin" ? (
             <>
               <DashboardAction
+                href="/admin"
+                title="Admin dashboard"
+                description="View platform queues and activity"
+                icon={<ShieldCheckIcon className="size-6" />}
+                tone="blue"
+              />
+              <DashboardAction
                 href="/admin/driver-verification"
                 title="Driver verification"
                 description="Review driver documents"

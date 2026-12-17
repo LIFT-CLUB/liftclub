@@ -28,6 +28,26 @@ exception
 end;
 $$;
 
+create table if not exists public.vehicles (
+  id uuid primary key default gen_random_uuid(),
+  driver_id uuid not null references auth.users(id) on delete cascade,
+  make text not null,
+  model text not null,
+  year integer not null,
+  colour text not null,
+  registration_number text not null,
+  vehicle_type public.vehicle_type not null default 'sedan',
+  seat_count integer not null default 4,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint valid_year check (year >= 1990 and year <= extract(year from now()) + 1),
+  constraint valid_seats check (seat_count >= 2 and seat_count <= 8),
+  constraint registration_format check (registration_number ~ '^[A-Z0-9]{4,10}$')
+);
+
+create index if not exists vehicles_driver_id_idx on public.vehicles (driver_id);
+
 alter table public.profiles
   alter column driver_status drop default;
 
