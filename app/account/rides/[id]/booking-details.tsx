@@ -15,6 +15,7 @@ type Booking = {
   id: string;
   seats_requested: number;
   pickup_address: string | null;
+  dropoff_address: string | null;
   notes: string | null;
   status: string;
   created_at: string;
@@ -195,6 +196,12 @@ export function BookingDetails({ booking, refundRequest, contacts, currentUserId
           <div className="mt-4">
             <p className="text-sm text-slate-500">Pickup Location</p>
             <p className="mt-1 text-slate-700">{booking.pickup_address}</p>
+          </div>
+        )}
+        {booking.dropoff_address && (
+          <div className="mt-4">
+            <p className="text-sm text-slate-500">Drop-off Location</p>
+            <p className="mt-1 text-slate-700">{booking.dropoff_address}</p>
           </div>
         )}
       </div>

@@ -16,7 +16,7 @@ export async function getRiderBookings() {
   if (error) throw new Error("Could not verify your account type.");
   if (role !== "rider") return [];
 
-  const { data } = await supabase.from("ride_requests").select(`id, seats_requested, pickup_address, notes, status, created_at, rides(id, origin_address, destination_address, departure_time, price_per_seat, status, vehicles(id, make, model, year, colour, registration_number), profiles!driver_id(id, full_name))`).eq("rider_id", userId).order("created_at", { ascending: false });
+  const { data } = await supabase.from("ride_requests").select(`id, seats_requested, pickup_address, dropoff_address, notes, status, created_at, rides(id, origin_address, destination_address, departure_time, price_per_seat, status, vehicles(id, make, model, year, colour, registration_number), profiles!driver_id(id, full_name))`).eq("rider_id", userId).order("created_at", { ascending: false });
   return data || [];
 }
 

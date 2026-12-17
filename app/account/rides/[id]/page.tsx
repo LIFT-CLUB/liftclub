@@ -30,7 +30,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const { data: booking } = await supabase
     .from("ride_requests")
     .select(
-      `id, seats_requested, pickup_address, notes, status, created_at,
+      `id, seats_requested, pickup_address, dropoff_address, notes, status, created_at,
        rides(
          id, origin_address, destination_address, departure_time, price_per_seat, status, notes, available_seats,
          vehicles(id, make, model, year, colour, registration_number),

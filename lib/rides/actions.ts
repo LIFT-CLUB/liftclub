@@ -3,9 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getProfileRole } from "@/lib/auth/access";
+import {
+  geocodeAddress,
+  GoogleMapsError,
+  type Coordinates,
+} from "@/lib/maps/google";
 import { createClient } from "@/lib/supabase/server";
 
-export type RideState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"vehicleId" | "originAddress" | "destinationAddress" | "departureTime" | "availableSeats" | "pricePerSeat" | "pickupAddress" | "notes", string>> };
+export type RideState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"vehicleId" | "originAddress" | "destinationAddress" | "departureTime" | "availableSeats" | "pricePerSeat" | "pickupAddress" | "dropoffAddress" | "notes", string>> };
 
 export async function getAvailableRideSuggestions() {
   const supabase = await createClient();
@@ -119,11 +124,25 @@ export async function createRide(_prev: RideState, formData: FormData): Promise<
   if (!vehicleId) errors.vehicleId = "Choose a vehicle.";
   if (!originAddress) errors.originAddress = "Enter the pickup location.";
   if (!destinationAddress) errors.destinationAddress = "Enter the destination.";
+  if (originAddress && originAddress.length > 250) errors.originAddress = "Use 250 characters or fewer.";
+  if (destinationAddress && destinationAddress.length > 250) errors.destinationAddress = "Use 250 characters or fewer.";
   if (!departureTime) errors.departureTime = "Pick a departure time.";
   if (!availableSeats || availableSeats < 1) errors.availableSeats = "Enter available seats.";
   if (!pricePerSeat || pricePerSeat < 1) errors.pricePerSeat = "Enter a price per seat.";
   if (Object.keys(errors).length > 0) return { status: "error", errors };
   if (new Date(departureTime) < new Date()) return { status: "error", message: "Departure time must be in the future." };
+
+  let originCoordinates: Coordinates;
+  let destinationCoordinates: Coordinates;
+  try {
+    [originCoordinates, destinationCoordinates] = await Promise.all([
+      geocodeAddress(originAddress),
+      geocodeAddress(destinationAddress),
+    ]);
+  } catch (error) {
+    if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
+    throw error;
+  }
 
   const { data: vehicle, error: vehicleError } = await supabase
     .from("vehicles")
@@ -142,7 +161,20 @@ export async function createRide(_prev: RideState, formData: FormData): Promise<
     return { status: "error", message: "Add a clear car photo to this vehicle before publishing a ride." };
   }
 
-  const { error } = await supabase.from("rides").insert({ driver_id: userId, vehicle_id: vehicleId, origin_address: originAddress, destination_address: destinationAddress, departure_time: departureTime, available_seats: availableSeats, price_per_seat: pricePerSeat, notes });
+  const { error } = await supabase.from("rides").insert({
+    driver_id: userId,
+    vehicle_id: vehicleId,
+    origin_address: originAddress,
+    origin_lat: originCoordinates.latitude,
+    origin_lng: originCoordinates.longitude,
+    destination_address: destinationAddress,
+    destination_lat: destinationCoordinates.latitude,
+    destination_lng: destinationCoordinates.longitude,
+    departure_time: departureTime,
+    available_seats: availableSeats,
+    price_per_seat: pricePerSeat,
+    notes,
+  });
   if (error) return { status: "error", message: "Could not publish ride. Try again." };
   revalidatePath("/account/driver/rides");
   redirect("/account/driver/rides");
@@ -210,7 +242,13 @@ export async function getDriverEarnings() {
   return { total, pending: 0, paid: total, rides: rides || [] };
 }
 
-export async function requestToJoinRide(rideId: string, seats: number, pickupAddress?: string, notes?: string): Promise<RideState> {
+export async function requestToJoinRide(
+  rideId: string,
+  seats: number,
+  pickupAddress: string,
+  dropoffAddress: string,
+  notes?: string,
+): Promise<RideState> {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
@@ -221,19 +259,40 @@ export async function requestToJoinRide(rideId: string, seats: number, pickupAdd
   if (!Number.isInteger(seats) || seats < 1 || seats > 4) {
     return { status: "error", message: "Request between one and four seats." };
   }
-  const cleanPickup = pickupAddress?.trim() || "";
+  const cleanPickup = pickupAddress.trim();
+  const cleanDropoff = dropoffAddress.trim();
   const cleanNotes = notes?.trim() || "";
-  if (cleanPickup.length > 250) {
-    return { status: "error", errors: { pickupAddress: "Use 250 characters or fewer." } };
+  if (!cleanPickup || cleanPickup.length > 250) {
+    return { status: "error", errors: { pickupAddress: "Enter a pickup address of 250 characters or fewer." } };
+  }
+  if (!cleanDropoff || cleanDropoff.length > 250) {
+    return { status: "error", errors: { dropoffAddress: "Enter a drop-off address of 250 characters or fewer." } };
   }
   if (cleanNotes.length > 500) {
     return { status: "error", errors: { notes: "Use 500 characters or fewer." } };
   }
 
+  let pickupCoordinates: Coordinates;
+  let dropoffCoordinates: Coordinates;
+  try {
+    [pickupCoordinates, dropoffCoordinates] = await Promise.all([
+      geocodeAddress(cleanPickup),
+      geocodeAddress(cleanDropoff),
+    ]);
+  } catch (error) {
+    if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
+    throw error;
+  }
+
   const { data, error } = await supabase.rpc("request_to_join_ride", {
     target_ride_id: rideId,
     requested_seats: seats,
-    requested_pickup_address: cleanPickup || null,
+    requested_pickup_address: cleanPickup,
+    requested_dropoff_address: cleanDropoff,
+    requested_pickup_lat: pickupCoordinates.latitude,
+    requested_pickup_lng: pickupCoordinates.longitude,
+    requested_dropoff_lat: dropoffCoordinates.latitude,
+    requested_dropoff_lng: dropoffCoordinates.longitude,
     requested_notes: cleanNotes || null,
   });
   if (error) {

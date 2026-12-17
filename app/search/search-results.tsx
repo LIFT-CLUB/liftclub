@@ -16,11 +16,12 @@ function RideCard({ ride }: { ride: Ride }) {
   const [state, setState] = useState<RideState | null>(null);
   const [seats, setSeats] = useState(1);
   const [pickup, setPickup] = useState("");
+  const [dropoff, setDropoff] = useState("");
   const [notes, setNotes] = useState("");
   const departure = new Date(ride.departure_time);
 
   async function handleBooking() {
-    const result = await requestToJoinRide(ride.id, seats, pickup, notes);
+    const result = await requestToJoinRide(ride.id, seats, pickup, dropoff, notes);
     setState(result);
     if (result.status === "success") setShowForm(false);
   }
@@ -56,7 +57,13 @@ function RideCard({ ride }: { ride: Ride }) {
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700">Pickup Location</label>
-            <input type="text" value={pickup} onChange={(e) => setPickup(e.target.value)} maxLength={250} placeholder="Where should the driver pick you up?" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <input type="text" required value={pickup} onChange={(e) => setPickup(e.target.value)} maxLength={250} placeholder="Where should the driver pick you up?" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            {state?.errors?.pickupAddress && <p className="mt-1 text-sm text-red-600">{state.errors.pickupAddress}</p>}
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Drop-off Location</label>
+            <input type="text" required value={dropoff} onChange={(e) => setDropoff(e.target.value)} maxLength={250} placeholder="Where should the driver drop you off?" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            {state?.errors?.dropoffAddress && <p className="mt-1 text-sm text-red-600">{state.errors.dropoffAddress}</p>}
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700">Notes (optional)</label>
