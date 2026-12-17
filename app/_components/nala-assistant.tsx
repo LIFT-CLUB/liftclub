@@ -1,11 +1,14 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { SparkIcon } from "./icons";
 
 type Message = {
   role: "nala" | "user";
   text: string;
+  action?: "sign-in" | "retry";
+  question?: string;
 };
 
 const startingMessages: Message[] = [
@@ -27,36 +30,62 @@ export function NalaAssistant() {
     panelRef.current?.querySelector<HTMLInputElement>("input")?.focus();
   }, [isOpen]);
 
-  async function sendMessage() {
-    const question = draft.trim();
+  async function sendMessage(retryQuestion?: string) {
+    const question = retryQuestion ?? draft.trim();
     if (!question || isThinking) return;
-    setMessages((current) => [
-      ...current,
-      { role: "user", text: question },
-    ]);
+    if (!retryQuestion) {
+      setMessages((current) => [...current, { role: "user", text: question }]);
+    }
     setDraft("");
 
     setIsThinking(true);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 20_000);
     try {
       const response = await fetch("/api/nala", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question }),
+        signal: controller.signal,
       });
       const result: unknown = await response.json();
+      if (!response.ok && response.status === 401) {
+        setMessages((current) => [
+          ...current,
+          { role: "nala", text: "Sign in to use Nala AI.", action: "sign-in" },
+        ]);
+        return;
+      }
+
       const reply =
         typeof result === "object" && result !== null && "reply" in result && typeof result.reply === "string"
           ? result.reply
           : typeof result === "object" && result !== null && "error" in result && typeof result.error === "string"
             ? result.error
-            : "Nala could not answer right now. Please try again.";
-      setMessages((current) => [...current, { role: "nala", text: reply }]);
-    } catch {
+            : "Nala could not answer right now.";
       setMessages((current) => [
         ...current,
-        { role: "nala", text: "Nala could not connect right now. Please check your connection and try again." },
+        {
+          role: "nala",
+          text: reply,
+          ...(!response.ok && { action: "retry" as const, question }),
+        },
+      ]);
+    } catch (error) {
+      const timedOut = error instanceof DOMException && error.name === "AbortError";
+      setMessages((current) => [
+        ...current,
+        {
+          role: "nala",
+          text: timedOut
+            ? "Nala took too long to respond. Please try again."
+            : "Nala could not connect. Check your connection and try again.",
+          action: "retry",
+          question,
+        },
       ]);
     } finally {
+      window.clearTimeout(timeout);
       setIsThinking(false);
     }
   }
@@ -110,6 +139,20 @@ export function NalaAssistant() {
                 }`}
               >
                 {message.text}
+                {message.action === "sign-in" && (
+                  <Link href="/sign-in" className="ml-1 font-semibold text-brand-700 underline underline-offset-2">
+                    Sign in
+                  </Link>
+                )}
+                {message.action === "retry" && message.question && (
+                  <button
+                    type="button"
+                    onClick={() => void sendMessage(message.question)}
+                    className="ml-2 font-semibold text-brand-700 underline underline-offset-2"
+                  >
+                    Try again
+                  </button>
+                )}
               </div>
             ))}
             {isThinking && (

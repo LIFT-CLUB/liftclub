@@ -122,6 +122,60 @@ export async function geocodeAddress(address: string): Promise<Coordinates> {
   return coordinates;
 }
 
+export async function getDrivingDistanceMeters(
+  origin: Coordinates,
+  destination: Coordinates,
+): Promise<number> {
+  if (!isCoordinates(origin) || !isCoordinates(destination)) {
+    throw new GoogleMapsError("The ride is missing valid route coordinates.");
+  }
+
+  const result = await fetchJson(
+    new URL("https://routes.googleapis.com/directions/v2:computeRoutes"),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": getApiKey(),
+        "X-Goog-FieldMask": "routes.distanceMeters",
+      },
+      body: JSON.stringify({
+        origin: {
+          location: {
+            latLng: {
+              latitude: origin.latitude,
+              longitude: origin.longitude,
+            },
+          },
+        },
+        destination: {
+          location: {
+            latLng: {
+              latitude: destination.latitude,
+              longitude: destination.longitude,
+            },
+          },
+        },
+        travelMode: "DRIVE",
+        routingPreference: "TRAFFIC_UNAWARE",
+        units: "METRIC",
+      }),
+    },
+  );
+
+  if (!result || typeof result !== "object") {
+    throw new GoogleMapsError("Google Maps returned an unreadable route response.");
+  }
+
+  const routes = (result as { routes?: { distanceMeters?: unknown }[] }).routes;
+  const distanceMeters = routes?.[0]?.distanceMeters;
+  if (typeof distanceMeters !== "number" || !Number.isSafeInteger(distanceMeters) || distanceMeters <= 0) {
+    throw new GoogleMapsError("Google Maps could not calculate a drivable route distance.");
+  }
+
+  return distanceMeters;
+}
+
 async function getDrivingDurationMatrix(points: Coordinates[]) {
   if (points.length < 2 || points.length * points.length > 625) {
     throw new GoogleMapsError("This itinerary has too many stops to optimize.");

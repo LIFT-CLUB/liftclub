@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { BanknoteIcon, CarIcon, ClockIcon, CheckIcon } from "@/app/_components/icons";
+import { formatRand } from "@/lib/pricing";
 
 type Payout = {
   bank_name: string;
@@ -15,7 +16,8 @@ type Ride = {
   origin_address: string;
   destination_address: string;
   departure_time: string;
-  price_per_seat: number;
+  price_per_seat_cents: number;
+  driver_payout_per_seat_cents: number;
   status: string;
   ride_requests: Array<{ seats_requested: number; status: string }> | null;
 };
@@ -52,7 +54,7 @@ export function EarningsDisplay({ totalEarnings, payout, rides }: Props) {
             </div>
             <div>
               <p className="text-sm text-slate-500">Total Earnings</p>
-              <p className="text-2xl font-bold text-slate-900">R{totalEarnings.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-slate-900">{formatRand(totalEarnings)}</p>
             </div>
           </div>
         </div>
@@ -129,7 +131,7 @@ export function EarningsDisplay({ totalEarnings, payout, rides }: Props) {
             {completedRides.slice(0, 10).map((ride) => {
               const requests = ride.ride_requests || [];
               const completedRequests = requests.filter((r) => r.status === "completed");
-              const rideEarnings = completedRequests.reduce((sum, r) => sum + ride.price_per_seat * r.seats_requested, 0);
+              const rideEarnings = completedRequests.reduce((sum, r) => sum + ride.driver_payout_per_seat_cents * r.seats_requested, 0);
               const departure = new Date(ride.departure_time);
 
               return (
@@ -145,7 +147,7 @@ export function EarningsDisplay({ totalEarnings, payout, rides }: Props) {
                       </p>
                     </div>
                   </div>
-                  <p className="font-semibold text-emerald-600">+R{rideEarnings}</p>
+                  <p className="font-semibold text-emerald-600">+{formatRand(rideEarnings)}</p>
                 </div>
               );
             })}

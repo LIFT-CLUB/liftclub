@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRightIcon, CalendarIcon, SearchIcon } from "@/app/_components/icons";
 import { LocationCombobox } from "@/app/_components/location-combobox";
+import type { RideSuggestionsState } from "@/lib/rides/actions";
 
 type Props = {
   defaultValues: { origin: string; destination: string; date: string; time: string; seats: string };
-  suggestions: { locations: string[]; routes: { origin_address: string; destination_address: string }[] };
+  suggestions: RideSuggestionsState;
 };
 
 export function SearchForm({ defaultValues, suggestions }: Props) {
@@ -17,7 +18,15 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
   const [date, setDate] = useState(defaultValues.date);
   const [time, setTime] = useState(defaultValues.time);
   const [seats, setSeats] = useState(defaultValues.seats);
-  const today = new Date().toISOString().split("T")[0];
+  const dateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Johannesburg",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const today = `${dateParts.find((part) => part.type === "year")?.value}-${dateParts.find((part) => part.type === "month")?.value}-${dateParts.find((part) => part.type === "day")?.value}`;
+  const locations = suggestions.status === "success" ? suggestions.locations : [];
+  const routes = suggestions.status === "success" ? suggestions.routes : [];
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -31,14 +40,19 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+    <form id="ride-search-form" onSubmit={handleSubmit} className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+      {suggestions.status === "error" && (
+        <p role="status" className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {suggestions.message}
+        </p>
+      )}
       <div className="space-y-4">
         <LocationCombobox
           id="origin"
           label="Pickup Location"
           value={origin}
           onChange={setOrigin}
-          options={suggestions.locations}
+          options={locations}
           placeholder="Search a suburb, landmark, or address"
         />
         <div className="-my-2 flex justify-end">
@@ -59,7 +73,7 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
           label="Destination"
           value={destination}
           onChange={setDestination}
-          options={suggestions.locations}
+          options={locations}
           placeholder="Search a suburb, landmark, or address"
           accent="green"
         />
@@ -85,7 +99,9 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
             <input
               type="number"
               min="1"
-              max="8"
+              max="4"
+              step="1"
+              required
               value={seats}
               onChange={(event) => setSeats(event.target.value)}
               className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-3 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
@@ -93,13 +109,13 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
           </label>
         </div>
       </div>
-      {suggestions.routes.length > 0 && (
+      {routes.length > 0 && (
         <div className="mt-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Popular routes
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {suggestions.routes.map((route) => (
+            {routes.map((route) => (
               <button
                 key={`${route.origin_address}-${route.destination_address}`}
                 type="button"

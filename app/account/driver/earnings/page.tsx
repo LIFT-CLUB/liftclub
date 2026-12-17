@@ -37,23 +37,26 @@ async function EarningsContent() {
     redirect("/sign-in?next=/account/driver/earnings");
   }
 
-  const { data: profile } = await supabase.from("profiles").select("role, driver_status").eq("id", userId).maybeSingle();
+  const { data: profile, error: profileError } = await supabase.from("profiles").select("role, driver_status").eq("id", userId).maybeSingle();
+  if (profileError) throw new Error("Could not verify your driver account.");
 
   if (profile?.role !== "driver" || profile?.driver_status !== "approved") {
     redirect("/account/driver");
   }
 
-  const { data: payout } = await supabase.from("driver_payouts").select("*").eq("driver_id", userId).maybeSingle();
+  const { data: payout, error: payoutError } = await supabase.from("driver_payouts").select("*").eq("driver_id", userId).maybeSingle();
+  if (payoutError) throw new Error("Could not load your payout details.");
 
-  const { data: rides } = await supabase
+  const { data: rides, error: ridesError } = await supabase
     .from("rides")
     .select(
-      `id, origin_address, destination_address, departure_time, price_per_seat, status,
+      `id, origin_address, destination_address, departure_time, price_per_seat_cents, driver_payout_per_seat_cents, status,
        ride_requests!ride_id(seats_requested, status)`
     )
     .eq("driver_id", userId)
     .in("status", ["completed", "scheduled"])
     .order("departure_time", { ascending: false });
+  if (ridesError) throw new Error("Could not load your earnings history.");
 
   const completedRides = (rides || []).filter((r) => r.status === "completed");
   
@@ -62,7 +65,7 @@ async function EarningsContent() {
     const requests = ride.ride_requests as Array<{ seats_requested: number; status: string }> | null;
     const completedRequests = requests?.filter((r) => r.status === "completed") || [];
     completedRequests.forEach((r) => {
-      totalEarnings += ride.price_per_seat * r.seats_requested;
+      totalEarnings += ride.driver_payout_per_seat_cents * r.seats_requested;
     });
   });
 

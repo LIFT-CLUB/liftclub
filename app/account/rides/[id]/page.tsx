@@ -24,15 +24,14 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
 
   const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   if (profileError) throw new Error("Could not verify your account type.");
-  if (profile?.role === "driver") redirect("/account/driver");
-  if (profile?.role !== "rider") redirect("/account");
+  if (profile?.role !== "rider" && profile?.role !== "driver") redirect("/account");
 
   const { data: booking } = await supabase
     .from("ride_requests")
     .select(
       `id, seats_requested, pickup_address, dropoff_address, notes, status, created_at,
        rides(
-         id, origin_address, destination_address, departure_time, price_per_seat, status, notes, available_seats,
+         id, origin_address, destination_address, departure_time, price_per_seat, price_per_seat_cents, status, notes, available_seats,
          vehicles(id, make, model, year, colour, registration_number),
          profiles!driver_id(id, full_name)
        )`

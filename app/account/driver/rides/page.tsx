@@ -35,22 +35,25 @@ async function MyRidesContent() {
     redirect("/sign-in?next=/account/driver/rides");
   }
 
-  const { data: profile } = await supabase.from("profiles").select("role, driver_status").eq("id", userId).maybeSingle();
+  const { data: profile, error: profileError } = await supabase.from("profiles").select("role, driver_status").eq("id", userId).maybeSingle();
+  if (profileError) throw new Error("Could not verify your driver account.");
 
   if (profile?.role !== "driver" || profile?.driver_status !== "approved") {
     redirect("/account/driver");
   }
 
-  const { data: vehicles } = await supabase.from("vehicles").select("id, make, model, year, colour, seat_count").eq("driver_id", userId);
+  const { data: vehicles, error: vehiclesError } = await supabase.from("vehicles").select("id, make, model, year, colour, seat_count").eq("driver_id", userId);
+  if (vehiclesError) throw new Error("Could not load your vehicles.");
 
-  const { data: rides } = await supabase
+  const { data: rides, error: ridesError } = await supabase
     .from("rides")
     .select(
-      `id, origin_address, destination_address, departure_time, available_seats, price_per_seat, status, notes,
+      `id, origin_address, destination_address, departure_time, available_seats, price_per_seat, price_per_seat_cents, route_distance_meters, status, notes,
        vehicles(id, make, model, year, colour)`
     )
     .eq("driver_id", userId)
     .order("departure_time", { ascending: true });
 
+  if (ridesError) throw new Error("Could not load your rides.");
   return <MyRidesList vehicles={vehicles || []} rides={rides || []} />;
 }

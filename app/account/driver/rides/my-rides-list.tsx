@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { MapPinIcon, CarIcon, ClockIcon, BanknoteIcon } from "@/app/_components/icons";
+import { formatRand } from "@/lib/pricing";
 
 type Vehicle = {
   id: string;
@@ -19,6 +20,8 @@ type Ride = {
   departure_time: string;
   available_seats: number;
   price_per_seat: number;
+  price_per_seat_cents: number;
+  route_distance_meters: number | null;
   status: string;
   notes: string | null;
   vehicles: {
@@ -137,7 +140,7 @@ function RideCard({ ride }: { ride: Ride }) {
             </span>
             <span className="flex items-center gap-1.5 text-slate-600">
               <BanknoteIcon className="size-4" />
-              R{ride.price_per_seat}/seat
+              {formatRand(ride.price_per_seat_cents)}/seat
             </span>
           </div>
 

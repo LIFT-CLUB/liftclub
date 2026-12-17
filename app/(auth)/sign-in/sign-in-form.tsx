@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useActionState, useState } from "react";
+import { Suspense, useActionState, useEffect, useState } from "react";
+import { useFormStatus } from "react-dom";
 import {
   requestEmailOtp,
   signIn,
@@ -88,12 +89,28 @@ function PasswordSignIn({ onUseEmailCode }: { onUseEmailCode: () => void }) {
 function EmailCodeSignIn({ onUsePassword }: { onUsePassword: () => void }) {
   const [requestState, requestAction] = useActionState<FormState, FormData>(requestEmailOtp, {});
   const [verifyState, verifyAction] = useActionState<FormState, FormData>(verifyEmailOtp, {});
+  const [resendWait, setResendWait] = useState(0);
+
+  useEffect(() => {
+    if (requestState.status !== "sent") return;
+    setResendWait(60);
+    const timer = window.setInterval(() => {
+      setResendWait((seconds) => {
+        if (seconds <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return seconds - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [requestState]);
 
   if (requestState.status === "sent" && requestState.email) {
     return (
       <>
         <Alert tone="info">
-          We sent a 6-digit sign-in code to <strong>{requestState.email}</strong>. It may take a minute to arrive.
+          We sent a 6-digit sign-in code to <strong>{requestState.email}</strong>. It may take a minute to arrive. If it expires, request a new code.
         </Alert>
         {verifyState.message && <Alert>{verifyState.message}</Alert>}
         <form action={verifyAction} noValidate className="space-y-5">
@@ -117,7 +134,7 @@ function EmailCodeSignIn({ onUsePassword }: { onUsePassword: () => void }) {
         </form>
         <form action={requestAction}>
           <input type="hidden" name="email" value={requestState.email} />
-          <SubmitButton pendingLabel="Sending…">Resend code</SubmitButton>
+          <ResendCodeButton wait={resendWait} />
         </form>
         <button
           type="button"
@@ -127,6 +144,19 @@ function EmailCodeSignIn({ onUsePassword }: { onUsePassword: () => void }) {
           Use password instead
         </button>
       </>
+    );
+  }
+
+  function ResendCodeButton({ wait }: { wait: number }) {
+    const { pending } = useFormStatus();
+    return (
+      <button
+        type="submit"
+        disabled={pending || wait > 0}
+        className="inline-flex h-11.5 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {pending ? "Sending…" : wait > 0 ? `Resend code in ${wait}s` : "Resend code"}
+      </button>
     );
   }
 

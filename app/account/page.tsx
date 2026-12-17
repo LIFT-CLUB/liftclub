@@ -4,12 +4,14 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardHeader } from "./_components/dashboard-header";
+import { BecomeDriverCard } from "./_components/become-driver-card";
 import {
   BellIcon,
   CarIcon,
   CheckIcon,
   SearchIcon,
   ShieldCheckIcon,
+  UserIcon,
 } from "../_components/icons";
 
 export const metadata: Metadata = {
@@ -68,7 +70,7 @@ async function AccountDetails() {
           </p>
         </div>
 
-        <div className="grid gap-3 p-4 sm:grid-cols-3 sm:gap-4 sm:p-6">
+        <div className="grid gap-3 p-4 sm:grid-cols-2 sm:gap-4 sm:p-6 lg:grid-cols-4">
           {role === "admin" ? (
             <>
               <DashboardAction
@@ -116,9 +118,22 @@ async function AccountDetails() {
                 icon={<BellIcon className="size-6" />}
                 tone="purple"
               />
+              <DashboardAction
+                href="/account/profile"
+                title="My account"
+                description="Manage your personal details and settings"
+                icon={<UserIcon className="size-6" />}
+                tone="purple"
+              />
             </>
           )}
         </div>
+
+        {role === "rider" && (
+          <div className="px-4 pb-5 sm:px-6 sm:pb-6">
+            <BecomeDriverCard />
+          </div>
+        )}
 
         <div
           id="account-details"

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ClockIcon, CarIcon, UserIcon, BanknoteIcon } from "@/app/_components/icons";
+import { formatRand } from "@/lib/pricing";
 
 type Booking = {
   id: string;
@@ -15,7 +16,7 @@ type Booking = {
     origin_address: string;
     destination_address: string;
     departure_time: string;
-    price_per_seat: number;
+    price_per_seat_cents: number;
     status: string;
     vehicles: {
       id: string;
@@ -140,7 +141,7 @@ function BookingCard({ booking }: { booking: Booking }) {
             </span>
             <span className="flex items-center gap-1.5 text-slate-600">
               <BanknoteIcon className="size-4" />
-              R{ride.price_per_seat * booking.seats_requested} total
+              {formatRand(ride.price_per_seat_cents * booking.seats_requested)} total
             </span>
           </div>
 

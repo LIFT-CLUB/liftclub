@@ -1,9 +1,9 @@
 import { BanknoteIcon, BellIcon, ShieldCheckIcon } from "./icons";
 
 const exampleRides = [
-  { initials: "LK", name: "Lerato K.", from: "Centurion", to: "Midrand", time: "07:30", seats: 2, price: 38, tint: "bg-violet-100 text-violet-800" },
-  { initials: "DN", name: "David N.", from: "Soweto", to: "Rosebank", time: "06:50", seats: 3, price: 35, tint: "bg-amber-100 text-amber-800" },
-  { initials: "TM", name: "Thabo M.", from: "Braamfontein", to: "Sandton", time: "07:45", seats: 3, price: 42, tint: "bg-brand-100 text-brand-800" },
+  { initials: "LK", name: "Lerato K.", from: "Centurion", to: "Midrand", time: "07:30", seats: 2, tint: "bg-violet-100 text-violet-800" },
+  { initials: "DN", name: "David N.", from: "Soweto", to: "Rosebank", time: "06:50", seats: 3, tint: "bg-amber-100 text-amber-800" },
+  { initials: "TM", name: "Thabo M.", from: "Braamfontein", to: "Sandton", time: "07:45", seats: 3, tint: "bg-brand-100 text-brand-800" },
 ];
 
 const sideCards = [
@@ -17,7 +17,7 @@ const sideCards = [
     icon: BanknoteIcon,
     tint: "bg-emerald-100 text-emerald-700",
     title: "One fixed price per seat",
-    body: "Drivers set a whole-rand price per seat. Your price is locked in when you request, so there are no surprises at pickup.",
+    body: "The app calculates each posted route at R6.50 per seat-kilometre. Drivers cannot set or change the fare.",
   },
   {
     icon: BellIcon,
@@ -73,8 +73,8 @@ export function Features() {
                       </p>
                     </div>
                     <p className="shrink-0 font-mono text-sm font-medium text-brand-700">
-                      R{ride.price}
-                      <span className="hidden text-slate-400 sm:inline"> / seat</span>
+                      R6.50
+                      <span className="hidden text-slate-400 sm:inline"> / seat-km</span>
                     </p>
                   </li>
                 ))}

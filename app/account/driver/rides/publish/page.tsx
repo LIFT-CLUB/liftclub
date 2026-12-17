@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { io } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getAvailableRideSuggestions } from "@/lib/rides/actions";
 import { SiteFooter } from "@/app/_components/site-footer";
@@ -28,10 +29,14 @@ export default async function PublishRidePage() {
     redirect("/account/driver");
   }
 
-  const [{ data: vehicles }, suggestions] = await Promise.all([
+  await io();
+  const asOf = new Date().toISOString();
+  const [{ data: vehicles, error: vehiclesError }, suggestions] = await Promise.all([
     supabase.from("vehicles").select("id, make, model, year, colour, seat_count").eq("driver_id", userId),
-    getAvailableRideSuggestions(),
+    getAvailableRideSuggestions(asOf),
   ]);
+  if (vehiclesError) throw new Error("Could not load your vehicles.");
+  const locations = suggestions.status === "success" ? suggestions.locations : [];
 
   return (
     <>
@@ -46,7 +51,11 @@ export default async function PublishRidePage() {
           <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Publish a Ride</h1>
             <p className="mt-1 text-slate-600">Fill in the details below to offer a ride.</p>
-            <PublishRideForm vehicles={vehicles || []} locations={suggestions.locations} />
+            <PublishRideForm
+              vehicles={vehicles || []}
+              locations={locations}
+              suggestionsError={suggestions.status === "error" ? suggestions.message : undefined}
+            />
           </div>
         </div>
       </main>

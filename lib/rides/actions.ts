@@ -5,25 +5,58 @@ import { redirect } from "next/navigation";
 import { getProfileRole } from "@/lib/auth/access";
 import {
   geocodeAddress,
+  getDrivingDistanceMeters,
   GoogleMapsError,
   type Coordinates,
 } from "@/lib/maps/google";
 import { createClient } from "@/lib/supabase/server";
+import {
+  calculateCommuterPackagePrices,
+  calculateRidePricing,
+} from "@/lib/pricing";
 
-export type RideState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"vehicleId" | "originAddress" | "destinationAddress" | "departureTime" | "availableSeats" | "pricePerSeat" | "pickupAddress" | "dropoffAddress" | "notes", string>> };
+export type RidePricingQuote = ReturnType<typeof calculateRidePricing> & {
+  packages: ReturnType<typeof calculateCommuterPackagePrices>;
+};
 
-export async function getAvailableRideSuggestions() {
+export type RidePricingQuoteState = {
+  status: "error" | "success";
+  message?: string;
+  quote?: RidePricingQuote;
+};
+
+export type RideState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"vehicleId" | "originAddress" | "destinationAddress" | "departureTime" | "availableSeats" | "pickupAddress" | "dropoffAddress" | "notes", string>> };
+export type RideSuggestionsState =
+  | {
+      status: "success";
+      locations: string[];
+      routes: { origin_address: string; destination_address: string }[];
+    }
+  | { status: "error"; message: string };
+
+export async function getAvailableRideSuggestions(asOf: string): Promise<RideSuggestionsState> {
+  if (!Number.isFinite(Date.parse(asOf))) {
+    return { status: "error", message: "Popular routes are unavailable right now. You can still enter addresses manually." };
+  }
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("rides")
     .select("origin_address, destination_address")
     .eq("status", "scheduled")
     .gt("available_seats", 0)
-    .gte("departure_time", new Date().toISOString())
+    .gte("departure_time", asOf)
     .order("departure_time", { ascending: true })
     .limit(100);
 
-  if (error) throw new Error("Could not load available ride locations.");
+  if (error) {
+    console.error(
+      `[rides.getAvailableRideSuggestions] Supabase request failed code=${error.code ?? "unknown"} message=${error.message}`,
+    );
+    return {
+      status: "error",
+      message: "Popular routes are unavailable right now. You can still enter addresses manually.",
+    };
+  }
 
   const rides = data ?? [];
   const locations = Array.from(
@@ -56,7 +89,53 @@ export async function getAvailableRideSuggestions() {
       destination_address,
     }));
 
-  return { locations, routes };
+  return { status: "success", locations, routes };
+}
+
+export async function getRidePricingQuote(
+  originAddress: string,
+  destinationAddress: string,
+): Promise<RidePricingQuoteState> {
+  const cleanOrigin = originAddress.trim();
+  const cleanDestination = destinationAddress.trim();
+  if (!cleanOrigin || !cleanDestination || cleanOrigin.length > 250 || cleanDestination.length > 250) {
+    return { status: "error", message: "Enter valid pickup and destination addresses first." };
+  }
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) return { status: "error", message: "Sign in to calculate a driver fare." };
+
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("role, driver_status")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) return { status: "error", message: "Could not verify your driver account." };
+  if (profile?.role !== "driver" || profile.driver_status !== "approved") {
+    return { status: "error", message: "Only approved drivers can calculate ride fares." };
+  }
+
+  try {
+    const [origin, destination] = await Promise.all([
+      geocodeAddress(cleanOrigin),
+      geocodeAddress(cleanDestination),
+    ]);
+    const pricing = calculateRidePricing(
+      await getDrivingDistanceMeters(origin, destination),
+    );
+    return {
+      status: "success",
+      quote: {
+        ...pricing,
+        packages: calculateCommuterPackagePrices(pricing.farePerSeatCents),
+      },
+    };
+  } catch (error) {
+    if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
+    throw error;
+  }
 }
 
 export async function getDriverRides() {
@@ -67,8 +146,9 @@ export async function getDriverRides() {
   const { role, error } = await getProfileRole(supabase, userId);
   if (error) throw new Error("Could not verify your account type.");
   if (role !== "driver") return [];
-  const { data } = await supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, status, notes, created_at, vehicles(id, make, model, year, colour, registration_number)`).eq("driver_id", userId).order("departure_time", { ascending: true });
-  return data || [];
+  const { data, error: ridesError } = await supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, price_per_seat_cents, driver_payout_per_seat_cents, company_margin_per_seat_cents, route_distance_meters, status, notes, created_at, vehicles(id, make, model, year, colour, registration_number)`).eq("driver_id", userId).order("departure_time", { ascending: true });
+  if (ridesError) throw new Error("Could not load driver rides.");
+  return data ?? [];
 }
 
 export async function getAvailableRides(params?: {
@@ -77,19 +157,41 @@ export async function getAvailableRides(params?: {
   date?: string;
   time?: string;
   seats?: number;
-}) {
+}, asOf?: string) {
+  if (!asOf || !Number.isFinite(Date.parse(asOf))) {
+    throw new Error("A valid search time is required.");
+  }
   const supabase = await createClient();
-  let query = supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, notes, profiles!driver_id(id, full_name), vehicles(id, make, model, year, colour)`).eq("status", "scheduled").gt("available_seats", 0).gte("departure_time", new Date().toISOString()).order("departure_time", { ascending: true });
+  let query = supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, price_per_seat_cents, route_distance_meters, notes, profiles!driver_id(id, full_name), vehicles(id, make, model, year, colour)`).eq("status", "scheduled").gt("available_seats", 0).gte("departure_time", asOf).order("departure_time", { ascending: true });
   if (params?.origin) query = query.ilike("origin_address", `%${params.origin}%`);
   if (params?.destination) query = query.ilike("destination_address", `%${params.destination}%`);
   if (params?.seats) query = query.gte("available_seats", params.seats);
   if (params?.date) {
-    const start = new Date(params.date); start.setHours(0, 0, 0, 0);
-    const end = new Date(params.date); end.setHours(23, 59, 59, 999);
-    query = query.gte("departure_time", start.toISOString()).lte("departure_time", end.toISOString());
+    const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.date);
+    if (!dateParts) return [];
+    const [, yearText, monthText, dayText] = dateParts;
+    const year = Number(yearText);
+    const month = Number(monthText);
+    const day = Number(dayText);
+    const checkDate = new Date(Date.UTC(year, month - 1, day));
+    if (
+      checkDate.getUTCFullYear() !== year ||
+      checkDate.getUTCMonth() !== month - 1 ||
+      checkDate.getUTCDate() !== day
+    ) {
+      return [];
+    }
+    const start = new Date(Date.UTC(year, month - 1, day, -2));
+    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+    query = query.gte("departure_time", start.toISOString()).lt("departure_time", end.toISOString());
   }
   const { data, error } = await query.limit(50);
-  if (error) throw new Error("Could not load available rides.");
+  if (error) {
+    console.error(
+      `[rides.getAvailableRides] Supabase request failed code=${error.code ?? "unknown"} message=${error.message}`,
+    );
+    throw new Error("Could not load available rides.");
+  }
 
   const rides = data ?? [];
   if (!params?.time) return rides;
@@ -100,7 +202,26 @@ export async function getAvailableRides(params?: {
     minute: "2-digit",
     hourCycle: "h23",
   });
-  return rides.filter((ride) => formatTime.format(new Date(ride.departure_time)) >= params.time!);
+  const [targetHour, targetMinute] = params.time.split(":").map(Number);
+  if (
+    !Number.isInteger(targetHour) ||
+    !Number.isInteger(targetMinute) ||
+    targetHour < 0 ||
+    targetHour > 23 ||
+    targetMinute < 0 ||
+    targetMinute > 59
+  ) {
+    return [];
+  }
+  const targetMinutes = targetHour * 60 + targetMinute;
+  return rides.filter((ride) => {
+    const timeParts = formatTime.formatToParts(new Date(ride.departure_time));
+    const hours = Number(timeParts.find((part) => part.type === "hour")?.value);
+    const minutes = Number(timeParts.find((part) => part.type === "minute")?.value);
+    const rideMinutes = hours * 60 + minutes;
+    const difference = Math.abs(rideMinutes - targetMinutes);
+    return params.date ? difference <= 30 : Math.min(difference, 24 * 60 - difference) <= 30;
+  });
 }
 
 export async function createRide(_prev: RideState, formData: FormData): Promise<RideState> {
@@ -108,16 +229,20 @@ export async function createRide(_prev: RideState, formData: FormData): Promise<
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return { status: "error", message: "Sign in to publish a ride." };
-  const { role, error: roleError } = await getProfileRole(supabase, userId);
-  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
-  if (role !== "driver") return { status: "error", message: "Only driver accounts can publish rides." };
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, driver_status")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profileError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (profile?.role !== "driver") return { status: "error", message: "Only driver accounts can publish rides." };
+  if (profile.driver_status !== "approved") return { status: "error", message: "Your driver profile must be approved before publishing rides." };
 
   const vehicleId = formData.get("vehicleId") as string;
   const originAddress = (formData.get("originAddress") as string)?.trim();
   const destinationAddress = (formData.get("destinationAddress") as string)?.trim();
   const departureTime = formData.get("departureTime") as string;
   const availableSeats = parseInt(formData.get("availableSeats") as string, 10);
-  const pricePerSeat = parseInt(formData.get("pricePerSeat") as string, 10);
   const notes = (formData.get("notes") as string)?.trim() || null;
 
   const errors: RideState["errors"] = {};
@@ -128,21 +253,23 @@ export async function createRide(_prev: RideState, formData: FormData): Promise<
   if (destinationAddress && destinationAddress.length > 250) errors.destinationAddress = "Use 250 characters or fewer.";
   if (!departureTime) errors.departureTime = "Pick a departure time.";
   if (!availableSeats || availableSeats < 1) errors.availableSeats = "Enter available seats.";
-  if (!pricePerSeat || pricePerSeat < 1) errors.pricePerSeat = "Enter a price per seat.";
   if (Object.keys(errors).length > 0) return { status: "error", errors };
   if (new Date(departureTime) < new Date()) return { status: "error", message: "Departure time must be in the future." };
 
   let originCoordinates: Coordinates;
   let destinationCoordinates: Coordinates;
+  let distanceMeters: number;
   try {
     [originCoordinates, destinationCoordinates] = await Promise.all([
       geocodeAddress(originAddress),
       geocodeAddress(destinationAddress),
     ]);
+    distanceMeters = await getDrivingDistanceMeters(originCoordinates, destinationCoordinates);
   } catch (error) {
     if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
     throw error;
   }
+  const pricing = calculateRidePricing(distanceMeters);
 
   const { data: vehicle, error: vehicleError } = await supabase
     .from("vehicles")
@@ -172,7 +299,11 @@ export async function createRide(_prev: RideState, formData: FormData): Promise<
     destination_lng: destinationCoordinates.longitude,
     departure_time: departureTime,
     available_seats: availableSeats,
-    price_per_seat: pricePerSeat,
+    price_per_seat: Math.round(pricing.farePerSeatCents / 100),
+    price_per_seat_cents: pricing.farePerSeatCents,
+    driver_payout_per_seat_cents: pricing.driverPayoutPerSeatCents,
+    company_margin_per_seat_cents: pricing.companyMarginPerSeatCents,
+    route_distance_meters: pricing.distanceMeters,
     notes,
   });
   if (error) return { status: "error", message: "Could not publish ride. Try again." };
@@ -231,13 +362,13 @@ export async function getDriverEarnings() {
   if (error) throw new Error("Could not verify your account type.");
   if (role !== "driver") return { total: 0, pending: 0, paid: 0, rides: [] };
 
-  const { data: rides } = await supabase.from("rides").select(`id, origin_address, destination_address, departure_time, price_per_seat, status, ride_requests!ride_id(seats_requested, status)`).eq("driver_id", userId).in("status", ["completed", "scheduled"]).order("departure_time", { ascending: false });
+  const { data: rides } = await supabase.from("rides").select(`id, origin_address, destination_address, departure_time, price_per_seat_cents, driver_payout_per_seat_cents, status, ride_requests!ride_id(seats_requested, status)`).eq("driver_id", userId).in("status", ["completed", "scheduled"]).order("departure_time", { ascending: false });
   const completedRides = (rides || []).filter((r) => r.status === "completed");
   let total = 0;
   completedRides.forEach((ride) => {
     const requests = ride.ride_requests as Array<{ seats_requested: number; status: string }> | null;
     const acceptedRequests = requests?.filter((r) => r.status === "completed") || [];
-    acceptedRequests.forEach((r) => { total += ride.price_per_seat * r.seats_requested; });
+    acceptedRequests.forEach((r) => { total += ride.driver_payout_per_seat_cents * r.seats_requested; });
   });
   return { total, pending: 0, paid: total, rides: rides || [] };
 }
@@ -255,7 +386,9 @@ export async function requestToJoinRide(
   if (!userId) return { status: "error", message: "Sign in to request a ride." };
   const { role, error: roleError } = await getProfileRole(supabase, userId);
   if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
-  if (role !== "rider") return { status: "error", message: "Only customer accounts can request rides." };
+  if (role !== "rider" && role !== "driver") {
+    return { status: "error", message: "Only rider or driver accounts can request rides." };
+  }
   if (!Number.isInteger(seats) || seats < 1 || seats > 4) {
     return { status: "error", message: "Request between one and four seats." };
   }

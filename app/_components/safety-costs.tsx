@@ -8,8 +8,8 @@ const safety = [
 ];
 
 const costs = [
-  { title: "Drivers set the price", body: "A whole-rand price per seat, shown on every ride before you book." },
-  { title: "Locked in when you request", body: "Your total is seats × price, fixed at the moment you send your request." },
+  { title: "One fixed per-kilometre rate", body: "R6.50 per seat-kilometre, calculated automatically from the driving route." },
+  { title: "A clear fare split", body: "R4.50/km goes to the driver and R2.00/km is LiftClub's gross contribution before costs." },
   { title: "No subscription, no surge", body: "You pay per trip. Monday's price is the same as Friday's." },
   { title: "Cancel early if plans change", body: "Cancel at least 2 hours before departure so your driver can offer the seat to someone else." },
 ];
@@ -76,8 +76,8 @@ export function SafetyCosts() {
             <div className="mt-7 rounded-2xl border border-brand-100 bg-brand-50/70 px-4 py-3">
               <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Example</p>
               <div className="mt-1 flex items-center justify-between text-sm">
-                <span className="text-slate-700">Braamfontein → Sandton · 2 seats × R42</span>
-                <span className="font-semibold text-slate-900">R84</span>
+                <span className="text-slate-700">12 km · 2 seats × R6.50/km</span>
+                <span className="font-semibold text-slate-900">R156.00</span>
               </div>
             </div>
           </article>

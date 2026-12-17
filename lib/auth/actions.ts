@@ -103,6 +103,39 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   return { status: "check-email", email };
 }
 
+export async function becomeDriver(
+  _prev: FormState,
+  _formData: FormData,
+): Promise<FormState> {
+  void _prev;
+  void _formData;
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) {
+    return { status: "error", message: "Sign in before starting driver onboarding." };
+  }
+
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) {
+    return { status: "error", message: "Could not verify your account type. Try again." };
+  }
+  if (role === "driver") redirect("/account/driver");
+  if (role !== "rider") {
+    return { status: "error", message: "Only rider accounts can start driver onboarding." };
+  }
+
+  const { error } = await supabase.rpc("become_driver");
+  if (error) {
+    console.error(`[auth.becomeDriver] Supabase request failed code=${error.code ?? "unknown"}`);
+    return { status: "error", message: "Could not start driver onboarding. Please try again." };
+  }
+
+  revalidatePath("/account");
+  revalidatePath("/account/driver");
+  redirect("/account/driver");
+}
+
 export async function resendConfirmation(_prev: FormState, formData: FormData): Promise<FormState> {
   const email = text(formData, "email");
   const supabase = await createClient();

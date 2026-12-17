@@ -10,6 +10,7 @@ import { BookingConversation } from "@/app/account/_components/booking-conversat
 import { LiveLocationSharing } from "@/app/account/_components/live-location-sharing";
 import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
 import type { TrustedContact } from "@/lib/safety/actions";
+import { formatRand } from "@/lib/pricing";
 
 type Booking = {
   id: string;
@@ -24,7 +25,7 @@ type Booking = {
     origin_address: string;
     destination_address: string;
     departure_time: string;
-    price_per_seat: number;
+    price_per_seat_cents: number;
     status: string;
     notes: string | null;
     available_seats: number;
@@ -170,7 +171,7 @@ export function BookingDetails({ booking, refundRequest, contacts, currentUserId
             <BanknoteIcon className="size-5 text-slate-500" />
             <div>
               <p className="text-xs text-slate-500">Total</p>
-              <p className="text-sm font-medium text-slate-900">R{ride.price_per_seat * booking.seats_requested}</p>
+              <p className="text-sm font-medium text-slate-900">{formatRand(ride.price_per_seat_cents * booking.seats_requested)}</p>
             </div>
           </div>
         </div>

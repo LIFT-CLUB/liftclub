@@ -15,9 +15,10 @@ export function DashboardHeader({
     role === "driver"
       ? [
           { href: "/account/driver/rides", label: "My rides", show: driverApproved },
+        { href: "/account/rides", label: "My bookings", show: true },
           { href: "/account/driver/earnings", label: "Earnings", show: driverApproved },
           { href: "#driver-profile", label: "Driver profile", show: true },
-          { href: "/account/profile", label: "Profile settings", show: true },
+        { href: "/account/profile", label: "My account", show: true },
           { href: "/account/notifications", label: "Notifications", show: true },
           { href: "/account/safety", label: "Safety and trusted contacts", show: true },
           { href: "/account/change-password", label: "Change password", show: true },
@@ -27,14 +28,14 @@ export function DashboardHeader({
             { href: "/admin", label: "Admin dashboard", show: true },
             { href: "/admin/driver-verification", label: "Driver verification", show: true },
             { href: "/admin/incidents", label: "Safety reports", show: true },
-            { href: "/account/profile", label: "Profile settings", show: true },
+            { href: "/account/profile", label: "My account", show: true },
             { href: "/account/change-password", label: "Change password", show: true },
           ]
         : [
             { href: "/account/rides", label: "My bookings", show: true },
             { href: "/account/notifications", label: "Notifications", show: true },
             { href: "/account/safety", label: "Safety and trusted contacts", show: true },
-            { href: "/account/profile", label: "Profile settings", show: true },
+            { href: "/account/profile", label: "My account", show: true },
             { href: "#account-details", label: "Account details", show: true },
             { href: "/account/change-password", label: "Change password", show: true },
           ];
@@ -51,7 +52,7 @@ export function DashboardHeader({
       </div>
       <details className="group relative">
         <summary
-          aria-label="Open dashboard menu"
+          aria-label="Open account menu"
           className="flex size-11 cursor-pointer list-none flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 [&::-webkit-details-marker]:hidden"
         >
           <span className="h-0.5 w-5 rounded-full bg-current transition group-open:translate-y-2 group-open:rotate-45" />

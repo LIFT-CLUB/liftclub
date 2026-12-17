@@ -2,12 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthCard } from "../_components/auth-card";
 import { SignUpForm } from "./sign-up-form";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Create an account | LiftClub",
 };
 
-export default function SignUpPage() {
+export const instant = false;
+
+export default async function SignUpPage() {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (claims?.claims.sub) redirect("/account");
+
   return (
     <>
       <AuthCard title="Create your account" intro="Join commuters sharing the ride and the cost.">

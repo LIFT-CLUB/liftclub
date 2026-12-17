@@ -37,7 +37,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const { data: ride } = await supabase
     .from("rides")
     .select(
-      `id, origin_address, origin_lat, origin_lng, destination_address, destination_lat, destination_lng, departure_time, available_seats, price_per_seat, status, notes, created_at,
+      `id, origin_address, origin_lat, origin_lng, destination_address, destination_lat, destination_lng, departure_time, available_seats, price_per_seat, price_per_seat_cents, route_distance_meters, status, notes, created_at,
        vehicles(id, make, model, year, colour, registration_number),
        profiles!driver_id(id, full_name)`
     )

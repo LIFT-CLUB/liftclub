@@ -11,7 +11,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           Back to home
         </Link>
       </header>
-      <main id="main" className="flex flex-1 items-start justify-center px-5 pt-6 pb-16 sm:pt-10">
+      <main id="main" className="flex flex-1 items-start justify-center px-5 pt-6 pb-[calc(4rem_+_env(safe-area-inset-bottom))] sm:pt-10">
         <div className="w-full max-w-md">{children}</div>
       </main>
       <footer className="pb-8 text-center text-xs text-slate-500">

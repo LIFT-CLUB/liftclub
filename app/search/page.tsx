@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { SiteFooter } from "@/app/_components/site-footer";
 import { SiteHeader } from "@/app/_components/site-header";
 import { SearchForm } from "./search-form";
@@ -45,8 +46,9 @@ function SearchFormShell() {
 }
 
 async function SearchFormWrapper({ searchParams }: { searchParams: Promise<{ origin?: string; destination?: string; date?: string; time?: string; seats?: string }> }) {
+  await io();
   const params = await searchParams;
-  const suggestions = await getAvailableRideSuggestions();
+  const suggestions = await getAvailableRideSuggestions(new Date().toISOString());
   return (
     <SearchForm
       defaultValues={{
@@ -62,20 +64,30 @@ async function SearchFormWrapper({ searchParams }: { searchParams: Promise<{ ori
 }
 
 async function SearchResultsWrapper({ searchParams }: { searchParams: Promise<{ origin?: string; destination?: string; date?: string; time?: string; seats?: string }> }) {
+  await io();
   const params = await searchParams;
   const hasSearch = params.origin || params.destination || params.date || params.time || params.seats;
   if (!hasSearch) return null;
   const parsedSeats = params.seats ? Number(params.seats) : undefined;
-  const seats = typeof parsedSeats === "number" && Number.isInteger(parsedSeats) && parsedSeats > 0
+  const seats = typeof parsedSeats === "number" && Number.isInteger(parsedSeats) && parsedSeats > 0 && parsedSeats <= 4
     ? parsedSeats
     : undefined;
-  const rides = await getAvailableRides({
-    origin: params.origin,
-    destination: params.destination,
-    date: params.date,
-    time: params.time,
-    seats,
-  });
+  let rides;
+  try {
+    rides = await getAvailableRides({
+      origin: params.origin,
+      destination: params.destination,
+      date: params.date,
+      time: params.time,
+      seats,
+    }, new Date().toISOString());
+  } catch {
+    return (
+      <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        Ride search is temporarily unavailable. Check your connection and try again.
+      </p>
+    );
+  }
   return (
     <div className="mt-8">
       <SearchResults rides={rides} />

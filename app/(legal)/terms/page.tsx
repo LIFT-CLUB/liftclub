@@ -29,7 +29,7 @@ export default function TermsPage() {
           <li>You must be at least 18 years old to use LiftClub.</li>
           <li>Give us accurate details and keep your phone number up to date.</li>
           <li>You may hold one account, and you are responsible for what happens on it.</li>
-          <li>You choose to join as a rider or a driver when you sign up.</li>
+          <li>You may start as a rider and use the same account to begin driver onboarding later.</li>
         </ul>
       </Section>
 
@@ -57,8 +57,10 @@ export default function TermsPage() {
 
       <Section title="5. Bookings and prices">
         <ul>
-          <li>Drivers set a price per seat in whole rand.</li>
-          <li>You can request up to four seats on a ride. Your price is the number of seats times the price per seat, fixed when you send the request.</li>
+          <li>The fare is calculated automatically at R6.50 per seat-kilometre using the posted route distance. Drivers cannot set or override the rate.</li>
+          <li>Of the rider rate, R4.50 per seat-kilometre is allocated to the driver and R2.00 is LiftClub&apos;s gross contribution before operating costs, taxes, refunds and payment-processing costs.</li>
+          <li>You can request up to four seats on a ride. Your total is the calculated per-seat fare multiplied by the number of seats and is shown before you send the request.</li>
+          <li>Commuter packages are priced per seat for 5 one-way trips (weekly), 10 one-way trips (two weeks), or 20, 21 or 22 one-way trips (monthly), with no package discount.</li>
           <li>The driver has 15 minutes to accept or decline. If they don&apos;t answer in time, the request expires.</li>
           <li>A booking is confirmed only once the driver accepts it.</li>
         </ul>
