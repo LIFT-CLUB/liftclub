@@ -30,7 +30,7 @@ const content: Record<
       { title: "Sign up and add your car", body: "Create a driver account and add your vehicle's make, model, colour, plate and seats." },
       { title: "Upload your documents", body: "Driver's licence, PrDP, ID, vehicle registration, licence disc, roadworthy certificate and insurance." },
       { title: "Get approved", body: "Our team reviews each document. We'll notify you once you and your vehicle are approved." },
-      { title: "Post rides, accept riders", body: "Set your departure time, seats and price per seat. Accept requests, then mark the trip complete." },
+      { title: "Post rides, accept riders", body: "Set your departure time and seats. LiftClub calculates the fare from route distance at R6.50 per seat-kilometre." },
     ],
     cta: { label: "Become a driver", href: "/sign-up?role=driver" },
   },

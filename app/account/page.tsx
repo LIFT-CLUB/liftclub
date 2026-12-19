@@ -1,30 +1,32 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
-import { signOut } from "@/lib/auth/actions";
 import { createClient } from "@/lib/supabase/server";
-import { SiteFooter } from "../_components/site-footer";
-import { SiteHeader } from "../_components/site-header";
-import { ArrowRightIcon, CarIcon } from "../_components/icons";
+import { DashboardHeader } from "./_components/dashboard-header";
+import { BecomeDriverCard } from "./_components/become-driver-card";
+import {
+  BellIcon,
+  CarIcon,
+  CheckIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  UserIcon,
+} from "../_components/icons";
 
 export const metadata: Metadata = {
-  title: "Your Account | LiftClub",
+  title: "Customer Dashboard | LiftClub",
 };
 
 export default function AccountPage() {
   return (
-    <>
-      <SiteHeader />
-      <main id="main" className="flex-1 bg-canvas">
-        <div className="mx-auto max-w-3xl px-5 py-14 sm:px-8 sm:py-20">
-          <Suspense fallback={<div className="h-72 animate-pulse rounded-3xl bg-white" />}>
-            <AccountDetails />
-          </Suspense>
-        </div>
-      </main>
-      <SiteFooter />
-    </>
+    <main id="main" className="flex-1 bg-slate-50">
+      <div className="mx-auto max-w-5xl px-4 py-4 sm:px-8 sm:py-8">
+        <Suspense fallback={<div className="h-96 animate-pulse rounded-3xl bg-white" />}>
+          <AccountDetails />
+        </Suspense>
+      </div>
+    </main>
   );
 }
 
@@ -35,94 +37,167 @@ async function AccountDetails() {
 
   if (!userId) redirect("/sign-in?next=/account");
 
-  const [{ data: profile }, { data: privateDetails }] = await Promise.all([
-    supabase.from("profiles").select("full_name, role, driver_status").eq("id", userId).maybeSingle(),
+  const [{ data: profile, error: profileError }, { data: privateDetails }] = await Promise.all([
+    supabase.from("profiles").select("full_name, role").eq("id", userId).maybeSingle(),
     supabase.from("profiles_private").select("phone").eq("id", userId).maybeSingle(),
   ]);
+  if (profileError) throw new Error("Could not load your account type.");
+  if (!profile) throw new Error("Your account profile could not be found.");
 
   const meta = (claims.claims.user_metadata ?? {}) as Record<string, string | undefined>;
-  const name = profile?.full_name || meta.full_name || "there";
-  const role = profile?.role ?? meta.role ?? "rider";
+  const name = profile.full_name || meta.full_name || "there";
+  const role = profile.role;
+  if (role === "driver") redirect("/account/driver");
+  if (role !== "rider" && role !== "admin") throw new Error("Your account type is not supported.");
   const phone = privateDetails?.phone ?? meta.phone;
   const firstName = name.split(" ")[0];
 
-  const statusLabel: Record<string, string> = {
-    not_submitted: "Documents not submitted",
-    pending: "Documents in review",
-    approved: "Verified driver",
-    rejected: "Documents need updating",
-    suspended: "Account suspended",
-  };
+  return (
+    <>
+      <DashboardHeader role={role} />
+      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <div className="bg-linear-to-br from-brand-50 via-white to-emerald-50 px-5 py-7 sm:px-8 sm:py-9">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">
+            {role === "admin" ? "LiftClub administration" : "Your ride, your way"}
+          </p>
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+            Hi {firstName}
+          </h1>
+          <p className="mt-2 text-sm text-slate-600 sm:text-base">
+            {role === "admin"
+              ? "Choose an area to manage."
+              : "What would you like to do today?"}
+          </p>
+        </div>
 
-  const statusAction: Record<string, { label: string; href: string }> = {
-    not_submitted: { label: "Get verified", href: "/account/driver" },
-    pending: { label: "Check status", href: "/account/driver" },
-    approved: { label: "Manage profile", href: "/account/driver" },
-    rejected: { label: "Fix documents", href: "/account/driver" },
-    suspended: { label: "Contact support", href: "/account/driver" },
+        <div className="grid gap-3 p-4 sm:grid-cols-2 sm:gap-4 sm:p-6 lg:grid-cols-4">
+          {role === "admin" ? (
+            <>
+              <DashboardAction
+                href="/admin"
+                title="Admin dashboard"
+                description="View platform queues and activity"
+                icon={<ShieldCheckIcon className="size-6" />}
+                tone="blue"
+              />
+              <DashboardAction
+                href="/admin/driver-verification"
+                title="Driver verification"
+                description="Review driver documents"
+                icon={<CheckIcon className="size-6" />}
+                tone="blue"
+              />
+              <DashboardAction
+                href="/admin/incidents"
+                title="Safety reports"
+                description="Review incident reports"
+                icon={<ShieldCheckIcon className="size-6" />}
+                tone="green"
+              />
+            </>
+          ) : (
+            <>
+              <DashboardAction
+                href="/search"
+                title="Find a ride"
+                description="Search lifts near your route"
+                icon={<SearchIcon className="size-6" />}
+                tone="blue"
+              />
+              <DashboardAction
+                href="/account/rides"
+                title="My bookings"
+                description="View your upcoming rides"
+                icon={<CarIcon className="size-6" />}
+                tone="green"
+              />
+              <DashboardAction
+                href="/account/notifications"
+                title="Ride updates"
+                description="Messages and notifications"
+                icon={<BellIcon className="size-6" />}
+                tone="purple"
+              />
+              <DashboardAction
+                href="/account/profile"
+                title="My account"
+                description="Manage your personal details and settings"
+                icon={<UserIcon className="size-6" />}
+                tone="purple"
+              />
+            </>
+          )}
+        </div>
+
+        {role === "rider" && (
+          <div className="px-4 pb-5 sm:px-6 sm:pb-6">
+            <BecomeDriverCard />
+          </div>
+        )}
+
+        <div
+          id="account-details"
+          className="border-t border-slate-100 px-5 py-5 sm:px-8"
+        >
+          <h2 className="text-sm font-bold text-slate-800">Account details</h2>
+          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-slate-500">Email</dt>
+              <dd className="mt-0.5 break-words font-medium text-slate-800">
+                {claims.claims.email}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Mobile number</dt>
+              <dd className="mt-0.5 font-medium text-slate-800">{phone ?? "Not set"}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Account type</dt>
+              <dd className="mt-0.5 font-medium text-slate-800">
+                {role === "rider" ? "Customer" : "Administrator"}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function DashboardAction({
+  href,
+  title,
+  description,
+  icon,
+  tone,
+}: {
+  href: string;
+  title: string;
+  description: string;
+  icon: ReactNode;
+  tone: "blue" | "green" | "purple";
+}) {
+  const tones = {
+    blue: "bg-brand-100 text-brand-700 group-hover:bg-brand-600 group-hover:text-white",
+    green: "bg-emerald-100 text-emerald-700 group-hover:bg-emerald-700 group-hover:text-white",
+    purple: "bg-violet-100 text-violet-700 group-hover:bg-violet-600 group-hover:text-white",
   };
 
   return (
-    <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-900">Hi {firstName}</h1>
-      <p className="mt-2 text-slate-600">You're signed in to LiftClub.</p>
-
-      <dl className="mt-8 divide-y divide-slate-100 border-y border-slate-100">
-        <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:justify-between">
-          <dt className="text-sm text-slate-500">Email</dt>
-          <dd className="text-sm font-medium text-slate-900">{claims.claims.email}</dd>
-        </div>
-        <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:justify-between">
-          <dt className="text-sm text-slate-500">Mobile number</dt>
-          <dd className="text-sm font-medium text-slate-900">{phone ?? "Not set"}</dd>
-        </div>
-        <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:justify-between">
-          <dt className="text-sm text-slate-500">Account type</dt>
-          <dd className="text-sm font-medium text-slate-900">{role === "driver" ? "Driver" : "Rider"}</dd>
-        </div>
-      </dl>
-
-      {role === "driver" && profile && (
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-slate-700">Driver status</p>
-              <p className="mt-1 text-sm text-slate-600">{statusLabel[profile.driver_status ?? "not_submitted"]}</p>
-            </div>
-            <Link
-              href={statusAction[profile.driver_status ?? "not_submitted"].href}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
-            >
-              {statusAction[profile.driver_status ?? "not_submitted"].label}
-              <ArrowRightIcon className="size-4" />
-            </Link>
-          </div>
-        </div>
-      )}
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <Link
-          href="/account/rides"
-          className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:bg-slate-50"
-        >
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100">
-            <CarIcon className="size-6 text-brand-600" />
-          </div>
-          <div>
-            <p className="font-medium text-slate-900">My Rides</p>
-            <p className="text-sm text-slate-500">View and manage your bookings</p>
-          </div>
-        </Link>
-      </div>
-
-      <form action={signOut} className="mt-8">
-        <button
-          type="submit"
-          className="inline-flex items-center rounded-full border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50"
-        >
-          Sign out
-        </button>
-      </form>
-    </section>
+    <Link
+      href={href}
+      className="group flex min-h-28 items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:min-h-36 sm:flex-col sm:items-start sm:justify-between sm:p-5"
+    >
+      <span className={`grid size-12 shrink-0 place-items-center rounded-2xl transition ${tones[tone]}`}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold text-slate-900">{title}</span>
+        <span className="mt-1 block text-sm text-slate-500">{description}</span>
+      </span>
+      <span aria-hidden="true" className="text-xl text-slate-400 transition group-hover:translate-x-1 group-hover:text-brand-600">
+        →
+      </span>
+    </Link>
   );
 }

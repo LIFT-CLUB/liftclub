@@ -2,13 +2,22 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import type { ReactNode } from "react";
+import Image from "next/image";
 import type { DocumentType } from "@/lib/documents/actions";
+import { DashboardHeader } from "../_components/dashboard-header";
 import { DocumentsSection } from "./sections/documents-section";
 import { VehiclesSection } from "./sections/vehicles-section";
 import { PayoutSection } from "./sections/payout-section";
 import { DriverInfoSection } from "./sections/driver-info-section";
 import { RequestsSection } from "./sections/requests-section";
-import { CarIcon, PlusIcon, BanknoteIcon } from "@/app/_components/icons";
+import {
+  BanknoteIcon,
+  CarIcon,
+  FileIcon,
+  PlusIcon,
+  UserIcon,
+} from "@/app/_components/icons";
 
 type DocumentInfo = {
   document_type: DocumentType;
@@ -16,6 +25,7 @@ type DocumentInfo = {
   uploaded_at: string;
   reviewed_at: string | null;
   rejection_reason: string | null;
+  file_path: string;
 };
 
 type Vehicle = {
@@ -28,6 +38,8 @@ type Vehicle = {
   vehicle_type: string;
   seat_count: number;
   is_active: boolean;
+  vehicle_photo_path: string | null;
+  photo_url: string | null;
 };
 
 type Payout = {
@@ -55,10 +67,13 @@ type Props = {
   payout: Payout;
   driverInfo: DriverInfo;
   isApproved: boolean;
+  driverPhotoUrl: string | null;
 };
 
-export function DriverDashboard({ firstName, driverStatus, documents, vehicles, payout, driverInfo, isApproved }: Props) {
-  const [activeTab, setActiveTab] = useState<"documents" | "vehicles" | "payout" | "info" | "requests">("documents");
+type DashboardTab = "documents" | "vehicles" | "payout" | "info" | "requests";
+
+export function DriverDashboard({ firstName, driverStatus, documents, vehicles, payout, driverInfo, isApproved, driverPhotoUrl }: Props) {
+  const [activeTab, setActiveTab] = useState<DashboardTab>("documents");
 
   const tabs = [
     { id: "documents" as const, label: "Documents", show: true },
@@ -67,45 +82,144 @@ export function DriverDashboard({ firstName, driverStatus, documents, vehicles, 
     { id: "info" as const, label: "About You", show: true },
     { id: "requests" as const, label: "Requests", show: isApproved },
   ].filter((t) => t.show);
+  const actions: {
+    title: string;
+    description: string;
+    icon: ReactNode;
+    href?: string;
+    tab?: DashboardTab;
+    tone: string;
+  }[] = isApproved
+    ? [
+        {
+          title: "Publish a ride",
+          description: "Offer seats on your route",
+          icon: <PlusIcon className="size-6" />,
+          href: "/account/driver/rides/publish",
+          tone: "bg-brand-100 text-brand-700 group-hover:bg-brand-600 group-hover:text-white",
+        },
+        {
+          title: "My rides",
+          description: "Manage your scheduled trips",
+          icon: <CarIcon className="size-6" />,
+          href: "/account/driver/rides",
+          tone: "bg-emerald-100 text-emerald-700 group-hover:bg-emerald-700 group-hover:text-white",
+        },
+        {
+          title: "Earnings",
+          description: "Review your ride income",
+          icon: <BanknoteIcon className="size-6" />,
+          href: "/account/driver/earnings",
+          tone: "bg-amber-100 text-amber-700 group-hover:bg-amber-500 group-hover:text-white",
+        },
+      ]
+    : [
+        {
+          title: "Your documents",
+          description: "Add the documents needed to drive",
+          icon: <FileIcon className="size-6" />,
+          tab: "documents",
+          tone: "bg-brand-100 text-brand-700 group-hover:bg-brand-600 group-hover:text-white",
+        },
+        {
+          title: "Your vehicle",
+          description: "Add or update your car details",
+          icon: <CarIcon className="size-6" />,
+          tab: "vehicles",
+          tone: "bg-emerald-100 text-emerald-700 group-hover:bg-emerald-700 group-hover:text-white",
+        },
+        {
+          title: "Driver profile",
+          description: "Tell passengers a little about you",
+          icon: <UserIcon className="size-6" />,
+          tab: "info",
+          tone: "bg-violet-100 text-violet-700 group-hover:bg-violet-600 group-hover:text-white",
+        },
+      ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <>
+      <DashboardHeader role="driver" driverApproved={isApproved} />
+      <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Hi {firstName}</h1>
-          <p className="mt-1 text-slate-600">Manage your driver profile.</p>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">
+            Driver dashboard
+          </p>
+          <div className="mt-1 flex items-center gap-3">
+            {driverPhotoUrl && (
+              <Image
+                src={driverPhotoUrl}
+                alt="Your driver profile photo"
+                width={52}
+                height={52}
+                unoptimized
+                className="size-13 rounded-full border-2 border-white object-cover shadow-sm"
+              />
+            )}
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+              Hi {firstName}
+            </h1>
+          </div>
+          <p className="mt-1 text-sm text-slate-600 sm:text-base">
+            {isApproved ? "Ready for your next trip?" : "Get your driver profile ready to go."}
+          </p>
         </div>
-        {isApproved && (
-          <Link href="/account/driver/rides/publish" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
-            <PlusIcon className="size-4" />Publish Ride
-          </Link>
-        )}
-      </div>
 
-      {isApproved && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Link href="/account/driver/rides" className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:bg-slate-50">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100">
-              <CarIcon className="size-6 text-brand-600" />
-            </div>
-            <div>
-              <p className="font-medium text-slate-900">My Rides</p>
-              <p className="text-sm text-slate-500">Manage and publish rides</p>
-            </div>
-          </Link>
-          <Link href="/account/driver/earnings" className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:bg-slate-50">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100">
-              <BanknoteIcon className="size-6 text-emerald-600" />
-            </div>
-            <div>
-              <p className="font-medium text-slate-900">Earnings</p>
-              <p className="text-sm text-slate-500">View your earnings</p>
-            </div>
-          </Link>
+        <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
+          {actions.map((action) => {
+            const content = (
+              <>
+                <span className={`grid size-12 shrink-0 place-items-center rounded-2xl transition ${action.tone}`}>
+                  {action.icon}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold text-slate-900">{action.title}</span>
+                  <span className="mt-1 block text-sm text-slate-500">{action.description}</span>
+                </span>
+                <span aria-hidden="true" className="text-xl text-slate-400 transition group-hover:translate-x-1 group-hover:text-brand-600">
+                  →
+                </span>
+              </>
+            );
+            const className =
+              "group flex min-h-24 items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:min-h-36 sm:flex-col sm:items-start sm:justify-between sm:p-5";
+
+            if (action.href) {
+              return (
+                <Link key={action.title} href={action.href} className={className}>
+                  {content}
+                </Link>
+              );
+            }
+
+            return (
+              <button
+                key={action.title}
+                type="button"
+                className={className}
+                onClick={() => {
+                  if (action.tab) setActiveTab(action.tab);
+                  document.getElementById("driver-profile")?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
+                  });
+                }}
+              >
+                {content}
+              </button>
+            );
+          })}
         </div>
-      )}
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <section id="driver-profile" className="scroll-mt-4 space-y-4">
+          <div className="flex items-center justify-between">
+        <div>
+              <h2 className="text-lg font-bold text-slate-900">Driver profile</h2>
+              <p className="mt-1 text-sm text-slate-600">Manage your details and trip settings.</p>
+        </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -119,14 +233,14 @@ export function DriverDashboard({ firstName, driverStatus, documents, vehicles, 
             {tab.label}
           </button>
         ))}
-      </div>
+          </div>
 
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         {activeTab === "documents" && (
           <DocumentsSection documents={documents} driverStatus={driverStatus} />
         )}
         {activeTab === "vehicles" && (
-          <VehiclesSection vehicles={vehicles} isApproved={isApproved} />
+          <VehiclesSection vehicles={vehicles} />
         )}
         {activeTab === "payout" && (
           <PayoutSection payout={payout} isApproved={isApproved} />
@@ -137,7 +251,9 @@ export function DriverDashboard({ firstName, driverStatus, documents, vehicles, 
         {activeTab === "requests" && (
           <RequestsSection />
         )}
+          </div>
+        </section>
       </div>
-    </div>
+    </>
   );
 }

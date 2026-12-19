@@ -1,10 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { acceptRequest, rejectRequest } from "@/lib/driver/actions";
-import { completeRide, type RequestState } from "@/lib/rides/actions";
+import { completeRide, startRide, type RideState } from "@/lib/rides/actions";
+import type { RequestState } from "@/lib/driver/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon, CheckIcon, XIcon } from "@/app/_components/icons";
+import { LiveLocationSharing } from "@/app/account/_components/live-location-sharing";
+import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
+import { BookingConversation } from "@/app/account/_components/booking-conversation";
+import type { TrustedContact } from "@/lib/safety/actions";
+import { formatRand } from "@/lib/pricing";
 
 type Ride = {
   id: string;
@@ -13,6 +20,8 @@ type Ride = {
   departure_time: string;
   available_seats: number;
   price_per_seat: number;
+  price_per_seat_cents: number;
+  route_distance_meters: number | null;
   status: string;
   notes: string | null;
   created_at: string;
@@ -23,35 +32,62 @@ type Ride = {
     year: number;
     colour: string;
     registration_number: string;
-  } | null;
+  }[] | null;
   profiles: {
     id: string;
     full_name: string;
-  } | null;
+  }[] | null;
+};
+
+type OptimizedStop = {
+  requestId: string;
+  riderName: string;
+  type: "pickup" | "dropoff";
+  address: string;
+  latitude: number;
+  longitude: number;
 };
 
 type Request = {
   id: string;
   seats_requested: number;
   pickup_address: string | null;
+  pickup_lat: number | null;
+  pickup_lng: number | null;
+  dropoff_address: string | null;
+  dropoff_lat: number | null;
+  dropoff_lng: number | null;
   notes: string | null;
   status: string;
   created_at: string;
   profiles: {
     id: string;
     full_name: string;
-  } | null;
+  }[] | null;
 };
 
 type Props = {
   ride: Ride;
   requests: Request[];
+  optimizedStops: OptimizedStop[];
+  stopOrderError: string | null;
+  contacts: TrustedContact[];
+  currentUserId: string;
 };
 
-export function TripDetails({ ride, requests }: Props) {
-  const [actionState, setActionState] = useState<RequestState | null>(null);
+export function TripDetails({
+  ride,
+  requests,
+  optimizedStops,
+  stopOrderError,
+  contacts,
+  currentUserId,
+}: Props) {
+  const router = useRouter();
+  const [actionState, setActionState] = useState<RequestState | RideState | null>(null);
   const [localRequests, setLocalRequests] = useState(requests);
   const [rideStatus, setRideStatus] = useState(ride.status);
+  const [availableSeats, setAvailableSeats] = useState(ride.available_seats);
 
   const departure = new Date(ride.departure_time);
 
@@ -59,16 +95,22 @@ export function TripDetails({ ride, requests }: Props) {
   const acceptedRequests = localRequests.filter((r) => r.status === "accepted");
   const rejectedRequests = localRequests.filter((r) => r.status === "rejected");
 
-  const totalSeatsRequested = acceptedRequests.reduce((sum, r) => sum + r.seats_requested, 0);
-  const remainingSeats = ride.available_seats - totalSeatsRequested;
+  async function handleStart() {
+    const result = await startRide(ride.id);
+    setActionState(result);
+    if (result.status === "success") setRideStatus("in_progress");
+  }
 
   async function handleAccept(requestId: string) {
     const result = await acceptRequest(requestId);
     setActionState(result);
     if (result.status === "success") {
+      const accepted = localRequests.find((request) => request.id === requestId);
+      if (accepted) setAvailableSeats((seats) => seats - accepted.seats_requested);
       setLocalRequests((prev) =>
         prev.map((r) => (r.id === requestId ? { ...r, status: "accepted" } : r))
       );
+      router.refresh();
     }
   }
 
@@ -94,7 +136,7 @@ export function TripDetails({ ride, requests }: Props) {
   }
 
   const isPast = departure < new Date();
-  const canComplete = rideStatus === "scheduled" && isPast;
+  const canComplete = rideStatus === "in_progress" || (rideStatus === "scheduled" && isPast);
 
   return (
     <div className="space-y-6">
@@ -120,17 +162,26 @@ export function TripDetails({ ride, requests }: Props) {
           </span>
         </div>
 
+        {rideStatus === "scheduled" && (
+          <button
+            onClick={handleStart}
+            className="mt-4 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            Start ride
+          </button>
+        )}
         {canComplete && (
           <button
             onClick={handleComplete}
-            className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            className="mt-4 ml-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
           >
             Mark as Completed
           </button>
         )}
       </div>
 
-      <div className="mt-6 space-y-4">
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+        <div className="space-y-4">
           <div className="flex items-start gap-3">
             <MapPinIcon className="mt-0.5 size-5 text-brand-600" />
             <div>
@@ -163,7 +214,7 @@ export function TripDetails({ ride, requests }: Props) {
             <CarIcon className="size-5 text-slate-500" />
             <div>
               <p className="text-xs text-slate-500">Seats left</p>
-              <p className="text-sm font-medium text-slate-900">{remainingSeats} of {ride.available_seats}</p>
+              <p className="text-sm font-medium text-slate-900">{availableSeats}</p>
             </div>
           </div>
 
@@ -171,18 +222,18 @@ export function TripDetails({ ride, requests }: Props) {
             <BanknoteIcon className="size-5 text-slate-500" />
             <div>
               <p className="text-xs text-slate-500">Price</p>
-              <p className="text-sm font-medium text-slate-900">R{ride.price_per_seat}/seat</p>
+              <p className="text-sm font-medium text-slate-900">{formatRand(ride.price_per_seat_cents)}/seat</p>
             </div>
           </div>
         </div>
 
-        {ride.vehicles && (
+        {ride.vehicles && ride.vehicles[0] && (
           <div className="mt-6 rounded-lg border border-slate-200 p-4">
             <p className="text-sm text-slate-500">Vehicle</p>
             <p className="font-medium text-slate-900">
-              {ride.vehicles.year} {ride.vehicles.make} {ride.vehicles.model}
+              {ride.vehicles[0].year} {ride.vehicles[0].make} {ride.vehicles[0].model}
             </p>
-            <p className="text-sm text-slate-600">{ride.vehicles.colour} | {ride.vehicles.registration_number}</p>
+            <p className="text-sm text-slate-600">{ride.vehicles[0].colour} | {ride.vehicles[0].registration_number}</p>
           </div>
         )}
 
@@ -193,6 +244,46 @@ export function TripDetails({ ride, requests }: Props) {
           </div>
         )}
       </div>
+
+      {rideStatus === "in_progress" && (
+        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} />
+      )}
+
+      {acceptedRequests.length > 0 && (
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+          <h2 className="text-lg font-semibold text-slate-900">Passenger stop order</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Stops are ordered by driving time, with each passenger picked up before their drop-off.
+          </p>
+          {stopOrderError ? (
+            <Alert tone="error">{stopOrderError}</Alert>
+          ) : optimizedStops.length > 0 ? (
+            <ol className="mt-4 space-y-3">
+              {optimizedStops.map((stop, index) => (
+                <li key={`${stop.requestId}-${stop.type}`} className="flex items-start gap-3">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">
+                    {index + 1}
+                  </span>
+                  <div>
+                    <p className="text-sm font-medium text-slate-900">
+                      {stop.type === "pickup" ? "Pick up" : "Drop off"} {stop.riderName}
+                    </p>
+                    <p className="text-sm text-slate-600">{stop.address}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </section>
+      )}
+
+      <TripSafetyTools
+        rideId={ride.id}
+        origin={ride.origin_address}
+        destination={ride.destination_address}
+        departureTime={ride.departure_time}
+        contacts={contacts}
+      />
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-slate-900">Requests</h2>
@@ -219,7 +310,10 @@ export function TripDetails({ ride, requests }: Props) {
           <div className="mt-6 space-y-3">
             <p className="text-sm font-medium text-emerald-700">Accepted ({acceptedRequests.length})</p>
             {acceptedRequests.map((request) => (
-              <RequestCard key={request.id} request={request} showStatus />
+              <div key={request.id} className="space-y-3">
+                <RequestCard request={request} showStatus />
+                <BookingConversation bookingId={request.id} currentUserId={currentUserId} />
+              </div>
             ))}
           </div>
         )}
@@ -252,15 +346,18 @@ function RequestCard({ request, onAccept, onReject, showStatus }: RequestCardPro
           <UserIcon className="size-5 text-brand-600" />
         </div>
         <div>
-          <p className="font-medium text-slate-900">{request.profiles?.full_name || "Someone"}</p>
+          <p className="font-medium text-slate-900">{request.profiles?.[0]?.full_name || "Someone"}</p>
           <p className="text-sm text-slate-600">
             {request.seats_requested} seat{request.seats_requested > 1 ? "s" : ""}
           </p>
           {request.pickup_address && (
             <p className="mt-1 text-sm text-slate-500">Pickup: {request.pickup_address}</p>
           )}
+          {request.dropoff_address && (
+            <p className="mt-1 text-sm text-slate-500">Drop-off: {request.dropoff_address}</p>
+          )}
           {request.notes && (
-            <p className="mt-1 text-sm text-slate-500">"{request.notes}"</p>
+            <p className="mt-1 text-sm text-slate-500">&ldquo;{request.notes}&rdquo;</p>
           )}
         </div>
       </div>

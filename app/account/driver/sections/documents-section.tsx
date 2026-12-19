@@ -25,8 +25,8 @@ const DOCUMENT_REQUIREMENTS: Array<{
   icon: typeof IdCardIcon;
 }> = [
   { type: "id_document", label: "ID or Passport", description: "A clear photo of your South African ID or passport.", icon: IdCardIcon },
-  { type: "drivers_licence", label: "Driver's Licence", description: "Your valid driver's licence. Include both sides if it's a card.", icon: LicenceIcon },
-  { type: "profile_photo", label: "Your Photo", description: "A clear headshot for your profile. No sunglasses or hats.", icon: CameraIcon },
+  { type: "drivers_licence", label: "Driver&apos;s Licence", description: "Your valid driver&apos;s licence. Include both sides if it&apos;s a card.", icon: LicenceIcon },
+  { type: "profile_photo", label: "Driver photo (required)", description: "Upload a clear headshot of yourself. JPEG, PNG, or WebP only.", icon: CameraIcon },
 ];
 
 export function DocumentsSection({ documents, driverStatus }: Props) {
@@ -40,20 +40,24 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
 
   useEffect(() => {
     if (uploadState.status === "success" && uploadState.uploaded) {
-      const [docType, info] = Object.entries(uploadState.uploaded)[0] as [DocumentType, { path: string; name: string }];
-      setDocs((prev) => {
-        const next = new Map(prev);
-        next.set(docType, {
-          document_type: docType,
-          file_name: info.name,
-          uploaded_at: new Date().toISOString(),
-          reviewed_at: null,
-          rejection_reason: null,
+      const entry = Object.entries(uploadState.uploaded)[0];
+      if (entry) {
+        const [docType, info] = entry as [DocumentType, { path: string; name: string }];
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setDocs((prev) => {
+          const next = new Map(prev);
+          next.set(docType, {
+            document_type: docType,
+            file_name: info.name,
+            uploaded_at: new Date().toISOString(),
+            reviewed_at: null,
+            rejection_reason: null,
+          });
+          return next;
         });
-        return next;
-      });
+      }
     }
-  }, [uploadState]);
+  }, [uploadState.status, uploadState.uploaded]);
 
   const isApproved = driverStatus === "approved";
   const isPending = driverStatus === "pending";
@@ -68,7 +72,7 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
 
       {isApproved && (
         <Alert tone="success">
-          <p className="font-medium">You're verified</p>
+          <p className="font-medium">You&apos;re verified</p>
           <p className="mt-0.5 text-sm">Your documents have been approved.</p>
         </Alert>
       )}
@@ -76,7 +80,7 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
       {isPending && (
         <Alert tone="info">
           <p className="font-medium">Under review</p>
-          <p className="mt-0.5 text-sm">We're checking your documents. This usually takes 24 to 48 hours.</p>
+          <p className="mt-0.5 text-sm">We&apos;re checking your documents. This usually takes 24 to 48 hours.</p>
         </Alert>
       )}
 
@@ -129,7 +133,13 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
                       <input type="hidden" name="documentType" value={req.type} />
                       <div className="flex items-center gap-3">
                         <label className="cursor-pointer">
-                          <input type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" required className="sr-only" />
+                          <input
+                            type="file"
+                            name="file"
+                            accept={req.type === "profile_photo" ? "image/jpeg,image/png,image/webp" : "image/jpeg,image/png,image/webp,application/pdf"}
+                            required
+                            className="sr-only"
+                          />
                           <span className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50">
                             <UploadIcon className="size-4" />Choose file
                           </span>
@@ -143,7 +153,7 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
                   )}
 
                   {existingDoc && !existingDoc.reviewed_at && !isApproved && (
-                    <form action={deleteDocument.bind(null, req.type)} className="mt-3">
+                    <form action={deleteDocument.bind(null, req.type) as unknown as string | ((formData: FormData) => void | Promise<void>)} className="mt-3">
                       <button type="submit" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-red-600">
                         <TrashIcon className="size-4" />Remove
                       </button>
@@ -164,7 +174,7 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
             </span>
           </div>
           <p className="text-sm text-slate-600">
-            {allUploaded ? "All documents uploaded. We'll review them within 24 to 48 hours." : "Upload all three documents to submit for review."}
+            {allUploaded ? "All documents uploaded. We&apos;ll review them within 24 to 48 hours." : "Upload all three documents to submit for review."}
           </p>
         </div>
       )}

@@ -1,0 +1,231 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getProfileRole } from "@/lib/auth/access";
+import { createClient } from "@/lib/supabase/server";
+
+export type AdminActionState = {
+  status?: "error" | "success";
+  message?: string;
+};
+
+export type ReviewDecision = "approve" | "reject";
+export type IncidentStatus = "open" | "reviewing" | "resolved";
+
+export type VerificationDocument = {
+  id: string;
+  document_type: string;
+  file_name: string;
+  uploaded_at: string;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+  signed_url: string;
+};
+
+export type DriverVerificationRecord = {
+  id: string;
+  full_name: string | null;
+  driver_status: string | null;
+  documents: VerificationDocument[];
+};
+
+export type AdminIncidentRecord = {
+  id: string;
+  reporter_id: string;
+  reporter_name: string | null;
+  ride_id: string | null;
+  booking_id: string | null;
+  category: string;
+  description: string;
+  status: string;
+  created_at: string;
+};
+
+export type AdminDashboardStats = {
+  totalUsers: number;
+  pendingDrivers: number;
+  openIncidents: number;
+  unreadNotifications: number;
+};
+
+async function getAdminClient() {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) throw new Error("Sign in with an administrator account.");
+
+  const { role, error } = await getProfileRole(supabase, userId);
+  if (error) throw new Error("Could not verify administrator access.");
+  if (role !== "admin") throw new Error("Administrator access is required.");
+  return { supabase, userId };
+}
+
+export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
+  const { supabase, userId } = await getAdminClient();
+  const [users, drivers, incidents, notifications] = await Promise.all([
+    supabase.from("profiles").select("id", { count: "exact", head: true }),
+    supabase
+      .from("profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "driver")
+      .eq("driver_status", "pending"),
+    supabase
+      .from("incident_reports")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["open", "reviewing"]),
+    supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .is("read_at", null),
+  ]);
+
+  if (users.error) throw new Error("Could not load the user total.");
+  if (drivers.error) throw new Error("Could not load the pending driver total.");
+  if (incidents.error) throw new Error("Could not load the open incident total.");
+  if (notifications.error) throw new Error("Could not load the unread notification total.");
+
+  return {
+    totalUsers: users.count ?? 0,
+    pendingDrivers: drivers.count ?? 0,
+    openIncidents: incidents.count ?? 0,
+    unreadNotifications: notifications.count ?? 0,
+  };
+}
+
+export async function getDriverVerificationQueue(): Promise<DriverVerificationRecord[]> {
+  const { supabase } = await getAdminClient();
+  const { data: drivers, error: driversError } = await supabase
+    .from("profiles")
+    .select("id, full_name, driver_status")
+    .eq("role", "driver")
+    .in("driver_status", ["pending", "rejected"])
+    .order("updated_at", { ascending: true });
+
+  if (driversError) throw new Error("Could not load drivers awaiting verification.");
+  if (!drivers?.length) return [];
+
+  const { data: documents, error: documentsError } = await supabase
+    .from("driver_documents")
+    .select("id, user_id, document_type, file_path, file_name, uploaded_at, reviewed_at, rejection_reason")
+    .in("user_id", drivers.map((driver) => driver.id))
+    .order("uploaded_at", { ascending: true });
+
+  if (documentsError) throw new Error("Could not load driver documents.");
+
+  const reviewableDocuments = (documents ?? []).filter((document) => !document.reviewed_at || document.rejection_reason);
+  const verifiedDocuments = await Promise.all(
+    reviewableDocuments.map(async (document) => {
+      const { data, error } = await supabase.storage
+        .from("driver-documents")
+        .createSignedUrl(document.file_path, 300);
+      if (error || !data?.signedUrl) throw new Error("Could not create a secure document preview.");
+      return {
+        ...document,
+        signed_url: data.signedUrl,
+      };
+    })
+  );
+
+  const documentsByDriver = new Map<string, VerificationDocument[]>();
+  for (const document of verifiedDocuments) {
+    const list = documentsByDriver.get(document.user_id) ?? [];
+    list.push({
+      id: document.id,
+      document_type: document.document_type,
+      file_name: document.file_name,
+      uploaded_at: document.uploaded_at,
+      reviewed_at: document.reviewed_at,
+      rejection_reason: document.rejection_reason,
+      signed_url: document.signed_url,
+    });
+    documentsByDriver.set(document.user_id, list);
+  }
+
+  return drivers.map((driver) => ({
+    ...driver,
+    documents: documentsByDriver.get(driver.id) ?? [],
+  })).filter((driver) => driver.documents.length > 0);
+}
+
+export async function reviewDriverDocument(
+  documentId: string,
+  decision: ReviewDecision,
+  rejectionReason = ""
+): Promise<AdminActionState> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(documentId)) {
+    return { status: "error", message: "Invalid document." };
+  }
+  if (decision !== "approve" && decision !== "reject") {
+    return { status: "error", message: "Choose an approval decision." };
+  }
+  const reason = rejectionReason.trim();
+  if (decision === "reject" && !reason) {
+    return { status: "error", message: "Add a reason before rejecting a document." };
+  }
+  if (reason.length > 500) return { status: "error", message: "Use 500 characters or fewer for the reason." };
+
+  const { supabase } = await getAdminClient();
+  const { error } = await supabase.rpc("review_driver_document", {
+    target_document_id: documentId,
+    decision,
+    rejection_reason: decision === "reject" ? reason : null,
+  });
+  if (error) return { status: "error", message: "Could not save this review. Refresh and try again." };
+
+  revalidatePath("/admin/driver-verification");
+  revalidatePath("/account/driver");
+  return { status: "success", message: `Document ${decision === "approve" ? "approved" : "rejected"}.` };
+}
+
+export async function getAdminIncidentReports(): Promise<AdminIncidentRecord[]> {
+  const { supabase } = await getAdminClient();
+  const { data: incidents, error } = await supabase
+    .from("incident_reports")
+    .select("id, reporter_id, ride_id, booking_id, category, description, status, created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) throw new Error("Could not load safety reports.");
+  if (!incidents?.length) return [];
+
+  const reporterIds = [...new Set(incidents.map((incident) => incident.reporter_id))];
+  const { data: profiles, error: profilesError } = await supabase
+    .from("profiles")
+    .select("id, full_name")
+    .in("id", reporterIds);
+
+  if (profilesError) throw new Error("Could not load report submitter names.");
+  const names = new Map((profiles ?? []).map((profile) => [profile.id, profile.full_name]));
+  return incidents.map((incident) => ({
+    ...incident,
+    reporter_name: names.get(incident.reporter_id) ?? null,
+  }));
+}
+
+export async function updateIncidentStatus(
+  incidentId: string,
+  status: IncidentStatus
+): Promise<AdminActionState> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(incidentId)) {
+    return { status: "error", message: "Invalid report." };
+  }
+  if (!["open", "reviewing", "resolved"].includes(status)) {
+    return { status: "error", message: "Choose a valid report status." };
+  }
+
+  const { supabase, userId } = await getAdminClient();
+  const { error } = await supabase
+    .from("incident_reports")
+    .update({
+      status,
+      reviewed_at: status === "resolved" ? new Date().toISOString() : null,
+      reviewed_by: status === "resolved" ? userId : null,
+    })
+    .eq("id", incidentId);
+
+  if (error) return { status: "error", message: "Could not update this report." };
+  revalidatePath("/admin/incidents");
+  revalidatePath("/account/notifications");
+  return { status: "success", message: "Report status updated." };
+}

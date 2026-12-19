@@ -10,9 +10,9 @@ export default function LocationPrivacyPage() {
   return (
     <LegalPage
       title="Location privacy"
-      updated="12 December 2026"
+      updated="17 December 2026"
       current="/location-privacy"
-      summary="LiftClub only keeps the places you type in: a ride's start and end points and your pickup point. We don't track your phone's location, and we never sell location information."
+      summary="LiftClub keeps ride and pickup points. During an active ride, you can choose to share your live location with ride participants. We keep only the latest point and remove it when you stop sharing or the ride ends."
     >
       <Section title="What we keep">
         <ul>
@@ -22,14 +22,18 @@ export default function LocationPrivacyPage() {
             optionally a point on the map for each.
           </li>
           <li>
-            <strong>Bookings:</strong> the pickup point a rider enters, and
-            optionally a point on the map for it.
+            <strong>Bookings:</strong> the pickup and drop-off addresses a
+            rider enters, plus their geocoded coordinates.
+          </li>
+          <li>
+            <strong>Live trip location:</strong> only when you choose to share
+            during an active ride. LiftClub stores your latest point, replaces
+            it as you move, and removes it when you stop sharing or the ride ends.
           </li>
         </ul>
         <p>
-          We do <strong>not</strong> track your device&apos;s live location or
-          collect location in the background. If we ever add live trip
-          tracking, we will ask for your permission first and update this notice.
+          We do <strong>not</strong> collect location in the background. Your
+          browser asks for location permission when you choose to start sharing.
         </p>
       </Section>
 
@@ -43,15 +47,24 @@ export default function LocationPrivacyPage() {
             Your pickup point is visible only to you, the driver of that ride,
             and our admin team.
           </li>
+          <li>
+            A live point is visible only to participants in that active ride.
+          </li>
           <li>Signed-out visitors can&apos;t see any rides, bookings or locations.</li>
         </ul>
       </Section>
 
       <Section title="Who we share it with">
         <p>
-          We do not sell location information or share it with advertisers. We
-          share it with others only when the law requires us to, or with
-          emergency services when someone&apos;s safety is at risk.
+          We do not sell location information or share it with advertisers.
+          We send ride start and destination addresses and booking pickup and
+          drop-off addresses to Google Maps Platform to geocode them and
+          calculate driving times for stop ordering. We do not send live
+          location-sharing updates to Google Maps. Loading an optional
+          OpenStreetMap preview sends the displayed coordinates to
+          OpenStreetMap. LiftClub does not automatically send your location
+          to emergency services or trusted contacts. If you are in immediate
+          danger, call 112 or SAPS 10111.
         </p>
       </Section>
 

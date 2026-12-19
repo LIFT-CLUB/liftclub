@@ -19,7 +19,7 @@ export default function RefundPolicyPage() {
         <p>
           This policy covers seats paid for by card through LiftClub. Your price
           is fixed when you request a seat: the number of seats times the
-          driver&apos;s price per seat.
+          calculated fare per seat.
         </p>
       </Section>
 

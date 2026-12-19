@@ -1,11 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useActionState } from "react";
-import { cancelRide, type RideState } from "@/lib/rides/actions";
-import { Alert } from "@/app/(auth)/_components/form-ui";
-import { PlusIcon, CarIcon, MapPinIcon, ClockIcon, BanknoteIcon, TrashIcon, EditIcon } from "@/app/_components/icons";
+import { MapPinIcon, CarIcon, ClockIcon, BanknoteIcon } from "@/app/_components/icons";
+import { formatRand } from "@/lib/pricing";
 
 type Vehicle = {
   id: string;
@@ -23,6 +20,8 @@ type Ride = {
   departure_time: string;
   available_seats: number;
   price_per_seat: number;
+  price_per_seat_cents: number;
+  route_distance_meters: number | null;
   status: string;
   notes: string | null;
   vehicles: {
@@ -31,7 +30,7 @@ type Ride = {
     model: string;
     year: number;
     colour: string;
-  } | null;
+  }[] | null;
 };
 
 type Props = {
@@ -40,10 +39,6 @@ type Props = {
 };
 
 export function MyRidesList({ vehicles, rides }: Props) {
-  const [showForm, setShowForm] = useState(false);
-  const [editingRide, setEditingRide] = useState<Ride | null>(null);
-  const [state, action, isPending] = useActionState(createRide, {});
-
   const now = new Date();
   const upcomingRides = rides.filter((r) => r.status === "scheduled" && new Date(r.departure_time) >= now);
   const pastRides = rides.filter((r) => r.status !== "scheduled" || new Date(r.departure_time) < now);
@@ -55,14 +50,10 @@ export function MyRidesList({ vehicles, rides }: Props) {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">My Rides</h1>
           <p className="mt-1 text-slate-600">Manage your scheduled rides.</p>
         </div>
-        {!showForm && (
-          <Link href="/account/driver/rides/publish" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
-            <PlusIcon className="size-4" />Publish Ride
-          </Link>
-        )}
+        <Link href="/account/driver/rides/publish" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
+          Publish Ride
+        </Link>
       </div>
-
-      {state.message && <Alert tone={state.status === "success" ? "success" : "error"}>{state.message}</Alert>}
 
       {vehicles.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center">
@@ -106,8 +97,6 @@ export function MyRidesList({ vehicles, rides }: Props) {
 }
 
 function RideCard({ ride }: { ride: Ride }) {
-  const [state, formAction, isPending] = useActionState(cancelRide.bind(null, ride.id), {});
-
   const departure = new Date(ride.departure_time);
   const isPast = departure < new Date();
   const isCancelled = ride.status === "cancelled";
@@ -124,9 +113,9 @@ function RideCard({ ride }: { ride: Ride }) {
             }`}>
               {ride.status}
             </span>
-            {ride.vehicles && (
+            {ride.vehicles && ride.vehicles[0] && (
               <span className="text-xs text-slate-500">
-                {ride.vehicles.year} {ride.vehicles.make} {ride.vehicles.model}
+                {ride.vehicles[0].year} {ride.vehicles[0].make} {ride.vehicles[0].model}
               </span>
             )}
           </div>
@@ -151,7 +140,7 @@ function RideCard({ ride }: { ride: Ride }) {
             </span>
             <span className="flex items-center gap-1.5 text-slate-600">
               <BanknoteIcon className="size-4" />
-              R{ride.price_per_seat}/seat
+              {formatRand(ride.price_per_seat_cents)}/seat
             </span>
           </div>
 
@@ -168,15 +157,12 @@ function RideCard({ ride }: { ride: Ride }) {
             View Details
           </a>
           {!isPast && ride.status === "scheduled" && (
-            <form action={formAction}>
-              <button
-                type="submit"
-                disabled={isPending}
-                className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50"
-              >
-                Cancel
-              </button>
-            </form>
+            <Link
+              href={`/account/driver/rides/${ride.id}`}
+              className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50"
+            >
+              Cancel
+            </Link>
           )}
         </div>
       </div>

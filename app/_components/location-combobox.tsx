@@ -1,0 +1,160 @@
+"use client";
+
+import { useId, useState } from "react";
+import { MapPinIcon } from "./icons";
+
+type Props = {
+  id: string;
+  name?: string;
+  required?: boolean;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+  placeholder: string;
+  accent?: "blue" | "green";
+};
+
+export function LocationCombobox({
+  id,
+  name,
+  required = false,
+  label,
+  value,
+  onChange,
+  options,
+  placeholder,
+  accent = "blue",
+}: Props) {
+  const generatedId = useId();
+  const listboxId = `${generatedId}-locations`;
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const filteredOptions = options
+    .filter((option) => option.toLocaleLowerCase().includes(value.trim().toLocaleLowerCase()))
+    .slice(0, 8);
+
+  function choose(option: string) {
+    onChange(option);
+    setIsOpen(false);
+    setActiveIndex(-1);
+  }
+
+  return (
+    <div
+      className="relative"
+      onBlur={(event) => {
+        const nextTarget = event.relatedTarget;
+        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+          setIsOpen(false);
+        }
+      }}
+    >
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      <div className="relative mt-1">
+        <MapPinIcon
+          className={`pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 ${
+            accent === "green" ? "text-emerald-600" : "text-brand-600"
+          }`}
+        />
+        <input
+          type="text"
+          id={id}
+          name={name}
+          required={required}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={isOpen}
+          aria-controls={listboxId}
+          aria-activedescendant={activeIndex >= 0 ? `${listboxId}-${activeIndex}` : undefined}
+          autoComplete="off"
+          value={value}
+          onFocus={() => setIsOpen(true)}
+          onChange={(event) => {
+            onChange(event.target.value);
+            setIsOpen(true);
+            setActiveIndex(-1);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setIsOpen(true);
+              setActiveIndex((index) => Math.min(index + 1, filteredOptions.length - 1));
+            } else if (event.key === "ArrowUp" && isOpen) {
+              event.preventDefault();
+              setActiveIndex((index) => Math.max(index - 1, 0));
+            } else if (event.key === "Enter" && isOpen && activeIndex >= 0) {
+              event.preventDefault();
+              choose(filteredOptions[activeIndex]);
+            } else if (event.key === "Escape") {
+              setIsOpen(false);
+            }
+          }}
+          placeholder={placeholder}
+          className="block w-full rounded-lg border border-slate-300 py-3 pl-11 pr-12 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+        />
+        <button
+          type="button"
+          aria-label={`Show ${label.toLowerCase()} suggestions`}
+          aria-expanded={isOpen}
+          aria-controls={listboxId}
+          onClick={() => {
+            setIsOpen((open) => !open);
+            setActiveIndex(-1);
+          }}
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg text-slate-500 hover:bg-slate-50 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-600"
+        >
+          <svg
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          >
+            <path d="m5 7.5 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+      {isOpen && (
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label={`${label} suggestions`}
+          className="absolute inset-x-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl"
+        >
+          {filteredOptions.length > 0 ? (
+            filteredOptions.map((option, index) => (
+              <button
+                key={option}
+                id={`${listboxId}-${index}`}
+                type="button"
+                role="option"
+                aria-selected={index === activeIndex}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(option)}
+                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm ${
+                  index === activeIndex
+                    ? "bg-brand-50 text-brand-800"
+                    : "text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <MapPinIcon className="size-4 shrink-0 text-brand-600" />
+                <span className="truncate">{option}</span>
+              </button>
+            ))
+          ) : (
+            <p className="px-3 py-3 text-sm text-slate-500">
+              No matching ride locations. You can still enter a custom address.
+            </p>
+          )}
+        </div>
+      )}
+      <p className="mt-1 text-xs text-slate-500">
+        Choose a published route location or enter a custom address.
+      </p>
+    </div>
+  );
+}

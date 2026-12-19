@@ -5,12 +5,18 @@ import Link from "next/link";
 import { cancelBooking, updateBookingNotes, type BookingState } from "@/lib/rider/actions";
 import { submitRefundRequest, type RefundState } from "@/lib/rider/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
-import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon, CheckIcon, XIcon } from "@/app/_components/icons";
+import { MapPinIcon, ClockIcon, BanknoteIcon, UserIcon, XIcon } from "@/app/_components/icons";
+import { BookingConversation } from "@/app/account/_components/booking-conversation";
+import { LiveLocationSharing } from "@/app/account/_components/live-location-sharing";
+import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
+import type { TrustedContact } from "@/lib/safety/actions";
+import { formatRand } from "@/lib/pricing";
 
 type Booking = {
   id: string;
   seats_requested: number;
   pickup_address: string | null;
+  dropoff_address: string | null;
   notes: string | null;
   status: string;
   created_at: string;
@@ -19,7 +25,7 @@ type Booking = {
     origin_address: string;
     destination_address: string;
     departure_time: string;
-    price_per_seat: number;
+    price_per_seat_cents: number;
     status: string;
     notes: string | null;
     available_seats: number;
@@ -30,12 +36,12 @@ type Booking = {
       year: number;
       colour: string;
       registration_number: string;
-    } | null;
+    }[] | null;
     profiles: {
       id: string;
       full_name: string;
-    } | null;
-  } | null;
+    }[] | null;
+  }[] | null;
 };
 
 type RefundRequest = {
@@ -50,10 +56,12 @@ type RefundRequest = {
 type Props = {
   booking: Booking;
   refundRequest: RefundRequest;
+  contacts: TrustedContact[];
+  currentUserId: string;
 };
 
-export function BookingDetails({ booking, refundRequest }: Props) {
-  const ride = booking.rides;
+export function BookingDetails({ booking, refundRequest, contacts, currentUserId }: Props) {
+  const ride = booking.rides?.[0];
 
   const [actionState, setActionState] = useState<BookingState | null>(null);
   const [refundState, setRefundState] = useState<RefundState | null>(null);
@@ -163,25 +171,25 @@ export function BookingDetails({ booking, refundRequest }: Props) {
             <BanknoteIcon className="size-5 text-slate-500" />
             <div>
               <p className="text-xs text-slate-500">Total</p>
-              <p className="text-sm font-medium text-slate-900">R{ride.price_per_seat * booking.seats_requested}</p>
+              <p className="text-sm font-medium text-slate-900">{formatRand(ride.price_per_seat_cents * booking.seats_requested)}</p>
             </div>
           </div>
         </div>
 
-        {ride.vehicles && (
+        {ride.vehicles && ride.vehicles[0] && (
           <div className="mt-6 rounded-lg border border-slate-200 p-4">
             <p className="text-sm text-slate-500">Vehicle</p>
             <p className="font-medium text-slate-900">
-              {ride.vehicles.year} {ride.vehicles.make} {ride.vehicles.model}
+              {ride.vehicles[0].year} {ride.vehicles[0].make} {ride.vehicles[0].model}
             </p>
-            <p className="text-sm text-slate-600">{ride.vehicles.colour} | {ride.vehicles.registration_number}</p>
+            <p className="text-sm text-slate-600">{ride.vehicles[0].colour} | {ride.vehicles[0].registration_number}</p>
           </div>
         )}
 
-        {ride.profiles && (
+        {ride.profiles && ride.profiles[0] && (
           <div className="mt-4 rounded-lg border border-slate-200 p-4">
             <p className="text-sm text-slate-500">Driver</p>
-            <p className="font-medium text-slate-900">{ride.profiles.full_name}</p>
+            <p className="font-medium text-slate-900">{ride.profiles[0].full_name}</p>
           </div>
         )}
 
@@ -191,7 +199,30 @@ export function BookingDetails({ booking, refundRequest }: Props) {
             <p className="mt-1 text-slate-700">{booking.pickup_address}</p>
           </div>
         )}
+        {booking.dropoff_address && (
+          <div className="mt-4">
+            <p className="text-sm text-slate-500">Drop-off Location</p>
+            <p className="mt-1 text-slate-700">{booking.dropoff_address}</p>
+          </div>
+        )}
       </div>
+
+      {ride.status === "in_progress" && bookingStatus === "accepted" && (
+        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} />
+      )}
+
+      {(bookingStatus === "accepted" || bookingStatus === "completed") && (
+        <BookingConversation bookingId={booking.id} currentUserId={currentUserId} />
+      )}
+
+      <TripSafetyTools
+        rideId={ride.id}
+        bookingId={booking.id}
+        origin={ride.origin_address}
+        destination={ride.destination_address}
+        departureTime={ride.departure_time}
+        contacts={contacts}
+      />
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-slate-900">Notes for the Driver</h2>
@@ -238,9 +269,7 @@ export function BookingDetails({ booking, refundRequest }: Props) {
           <p className="mt-1 text-sm text-slate-600">If there was an issue with your ride, you can request a refund.</p>
 
           {refundState?.message && (
-            <Alert tone={refundState.status === "success" ? "success" : "error"} className="mt-4">
-              {refundState.message}
-            </Alert>
+            <Alert tone={refundState.status === "success" ? "success" : "error"}>{refundState.message}</Alert>
           )}
 
           {!showRefundForm ? (

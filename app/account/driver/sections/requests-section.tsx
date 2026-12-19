@@ -16,11 +16,12 @@ type RideRequest = {
     origin_address: string;
     destination_address: string;
     departure_time: string;
-  };
+    driver_id: string;
+  }[];
   profiles: {
     id: string;
     full_name: string;
-  } | null;
+  }[] | null;
 };
 
 export function RequestsSection() {
@@ -28,15 +29,20 @@ export function RequestsSection() {
   const [loading, setLoading] = useState(true);
   const [actionState, setActionState] = useState<RequestState | null>(null);
 
-  async function loadRequests() {
-    setLoading(true);
-    const data = await getRideRequests();
-    setRequests(data as RideRequest[]);
-    setLoading(false);
-  }
-
   useEffect(() => {
-    loadRequests();
+    let mounted = true;
+    async function fetchRequests() {
+      setLoading(true);
+      const data = await getRideRequests();
+      if (mounted) {
+        setRequests(data as RideRequest[]);
+        setLoading(false);
+      }
+    }
+    fetchRequests().catch(() => {
+      if (mounted) setLoading(false);
+    });
+    return () => { mounted = false; };
   }, []);
 
   async function handleAccept(requestId: string) {
@@ -76,7 +82,7 @@ export function RequestsSection() {
         <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center">
           <ClockIcon className="mx-auto size-10 text-slate-400" />
           <p className="mt-3 text-sm text-slate-600">No pending requests right now.</p>
-          <p className="mt-1 text-sm text-slate-500">When someone asks to join your ride, it'll show up here.</p>
+          <p className="mt-1 text-sm text-slate-500">When someone asks to join your ride, it&apos;ll show up here.</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -88,7 +94,7 @@ export function RequestsSection() {
                     <UserIcon className="size-5 text-brand-600" />
                   </div>
                   <div>
-                    <p className="font-medium text-slate-900">{request.profiles?.full_name || "Someone"}</p>
+                    <p className="font-medium text-slate-900">{request.profiles?.[0]?.full_name || "Someone"}</p>
                     <p className="text-sm text-slate-500">
                       wants {request.seats_requested} seat{request.seats_requested > 1 ? "s" : ""}
                     </p>
@@ -106,10 +112,10 @@ export function RequestsSection() {
 
               <div className="mt-4 rounded-lg bg-slate-50 p-3">
                 <p className="text-sm text-slate-600">
-                  <span className="font-medium">Route:</span> {request.rides.origin_address} to {request.rides.destination_address}
+                  <span className="font-medium">Route:</span> {request.rides?.[0]?.origin_address} to {request.rides?.[0]?.destination_address}
                 </p>
                 <p className="text-sm text-slate-600">
-                  <span className="font-medium">Departure:</span> {new Date(request.rides.departure_time).toLocaleString()}
+                  <span className="font-medium">Departure:</span> {new Date(request.rides?.[0]?.departure_time || "").toLocaleString()}
                 </p>
                 {request.pickup_address && (
                   <p className="text-sm text-slate-600">

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { MapPinIcon, ClockIcon, CarIcon, UserIcon, BanknoteIcon, XIcon } from "@/app/_components/icons";
+import { ClockIcon, CarIcon, UserIcon, BanknoteIcon } from "@/app/_components/icons";
+import { formatRand } from "@/lib/pricing";
 
 type Booking = {
   id: string;
@@ -16,7 +16,7 @@ type Booking = {
     origin_address: string;
     destination_address: string;
     departure_time: string;
-    price_per_seat: number;
+    price_per_seat_cents: number;
     status: string;
     vehicles: {
       id: string;
@@ -25,12 +25,12 @@ type Booking = {
       year: number;
       colour: string;
       registration_number: string;
-    } | null;
+    }[] | null;
     profiles: {
       id: string;
       full_name: string;
-    } | null;
-  } | null;
+    }[] | null;
+  }[] | null;
 };
 
 type Props = {
@@ -41,7 +41,7 @@ export function MyBookingsList({ bookings }: Props) {
   const now = new Date();
 
   const upcomingBookings = bookings.filter(
-    (b) => (b.status === "pending" || b.status === "accepted") && b.rides && new Date(b.rides.departure_time) >= now && b.rides.status === "scheduled"
+    (b) => (b.status === "pending" || b.status === "accepted") && b.rides && b.rides[0] && new Date(b.rides[0].departure_time) >= now && b.rides[0].status === "scheduled"
   );
 
   const pastBookings = bookings.filter(
@@ -85,7 +85,7 @@ export function MyBookingsList({ bookings }: Props) {
 }
 
 function BookingCard({ booking }: { booking: Booking }) {
-  const ride = booking.rides;
+  const ride = booking.rides?.[0];
 
   if (!ride) {
     return (
@@ -96,7 +96,6 @@ function BookingCard({ booking }: { booking: Booking }) {
   }
 
   const departure = new Date(ride.departure_time);
-  const isPast = departure < new Date();
   const isCancelled = booking.status === "cancelled" || ride.status === "cancelled";
 
   const statusColor = isCancelled
@@ -115,9 +114,9 @@ function BookingCard({ booking }: { booking: Booking }) {
             <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusColor}`}>
               {booking.status}
             </span>
-            {ride.vehicles && (
+            {ride.vehicles && ride.vehicles[0] && (
               <span className="text-xs text-slate-500">
-                {ride.vehicles.year} {ride.vehicles.make} {ride.vehicles.model}
+                {ride.vehicles[0].year} {ride.vehicles[0].make} {ride.vehicles[0].model}
               </span>
             )}
           </div>
@@ -142,12 +141,12 @@ function BookingCard({ booking }: { booking: Booking }) {
             </span>
             <span className="flex items-center gap-1.5 text-slate-600">
               <BanknoteIcon className="size-4" />
-              R{ride.price_per_seat * booking.seats_requested} total
+              {formatRand(ride.price_per_seat_cents * booking.seats_requested)} total
             </span>
           </div>
 
-          {ride.profiles && (
-            <p className="mt-2 text-sm text-slate-500">Driver: {ride.profiles.full_name}</p>
+          {ride.profiles && ride.profiles[0] && (
+            <p className="mt-2 text-sm text-slate-500">Driver: {ride.profiles[0].full_name}</p>
           )}
 
           {booking.pickup_address && (
@@ -155,7 +154,7 @@ function BookingCard({ booking }: { booking: Booking }) {
           )}
 
           {booking.notes && (
-            <p className="mt-2 text-sm text-slate-500 italic">"{booking.notes}"</p>
+            <p className="mt-2 text-sm text-slate-500 italic">&ldquo;{booking.notes}&rdquo;</p>
           )}
         </div>
 

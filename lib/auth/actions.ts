@@ -1,14 +1,16 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { getProfileRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
-import { EMAIL_PATTERN, isRole, normalisePhone, passwordError, safeNextPath } from "./validation";
+import { dashboardPathForRole, EMAIL_PATTERN, isRole, nextPathForRole, normalisePhone, passwordError } from "./validation";
 
 export type FormState = {
-  status?: "error" | "check-email" | "sent";
+  status?: "error" | "success" | "check-email" | "sent";
   message?: string;
-  errors?: Partial<Record<"fullName" | "email" | "phone" | "password" | "confirmPassword" | "terms", string>>;
+  errors?: Partial<Record<"fullName" | "email" | "phone" | "currentPassword" | "password" | "confirmPassword" | "terms" | "code", string>>;
   values?: Record<string, string>;
   email?: string;
 };
@@ -17,7 +19,19 @@ const text = (formData: FormData, key: string) => String(formData.get(key) ?? ""
 
 async function siteOrigin() {
   const h = await headers();
-  return h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
+  const requestOrigin =
+    h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
+  const url = new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || requestOrigin);
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("NEXT_PUBLIC_SITE_URL must use HTTP or HTTPS.");
+  }
+  return url.origin;
+}
+
+function logAuthFailure(action: string, error: { code?: string; status?: number; name?: string }) {
+  console.error(
+    `[auth.${action}] Supabase request failed code=${error.code ?? "unknown"} status=${error.status ?? "unknown"} name=${error.name ?? "unknown"}`,
+  );
 }
 
 function authErrorMessage(code: string | undefined, fallback: string) {
@@ -26,6 +40,10 @@ function authErrorMessage(code: string | undefined, fallback: string) {
       return "That email and password don't match. Check them and try again.";
     case "email_not_confirmed":
       return "Confirm your email address first. We sent you a link when you signed up.";
+    case "invalid_otp":
+      return "That code is incorrect. Check it and try again.";
+    case "otp_expired":
+      return "That code has expired. Request a new one.";
     case "user_already_exists":
     case "email_exists":
       return "There's already an account with this email. Sign in instead.";
@@ -76,12 +94,46 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   });
 
   if (error) {
+    logAuthFailure("signUp", error);
     return { status: "error", message: authErrorMessage(error.code, "We couldn't create your account. Please try again."), values };
   }
 
-  if (data.session) redirect("/account");
+  if (data.session) redirect(dashboardPathForRole(role));
 
   return { status: "check-email", email };
+}
+
+export async function becomeDriver(
+  _prev: FormState,
+  _formData: FormData,
+): Promise<FormState> {
+  void _prev;
+  void _formData;
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) {
+    return { status: "error", message: "Sign in before starting driver onboarding." };
+  }
+
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) {
+    return { status: "error", message: "Could not verify your account type. Try again." };
+  }
+  if (role === "driver") redirect("/account/driver");
+  if (role !== "rider") {
+    return { status: "error", message: "Only rider accounts can start driver onboarding." };
+  }
+
+  const { error } = await supabase.rpc("become_driver");
+  if (error) {
+    console.error(`[auth.becomeDriver] Supabase request failed code=${error.code ?? "unknown"}`);
+    return { status: "error", message: "Could not start driver onboarding. Please try again." };
+  }
+
+  revalidatePath("/account");
+  revalidatePath("/account/driver");
+  redirect("/account/driver");
 }
 
 export async function resendConfirmation(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -92,7 +144,10 @@ export async function resendConfirmation(_prev: FormState, formData: FormData): 
     email,
     options: { emailRedirectTo: `${await siteOrigin()}/auth/confirm?next=/account` },
   });
-  if (error) return { status: "error", message: authErrorMessage(error.code, "We couldn't resend the email. Try again shortly."), email };
+  if (error) {
+    logAuthFailure("resendConfirmation", error);
+    return { status: "error", message: authErrorMessage(error.code, "We couldn't resend the email. Try again shortly."), email };
+  }
   return { status: "sent", message: "Sent. Check your inbox and spam folder.", email };
 }
 
@@ -113,12 +168,115 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
+    logAuthFailure("signIn", error);
     return { status: "error", message: authErrorMessage(error.code, "We couldn't sign you in. Please try again."), values };
   }
 
-  redirect(safeNextPath(formData.get("next")));
+  const { role, error: roleError } = await getProfileRole(supabase, data.user.id);
+  if (roleError) {
+    return { status: "error", message: "We couldn't verify your account type. Please try again.", values };
+  }
+  if (!role) {
+    return { status: "error", message: "Your account type could not be verified. Please contact support.", values };
+  }
+
+  redirect(nextPathForRole(role, formData.get("next")));
+}
+
+export async function requestEmailOtp(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = text(formData, "email").toLowerCase();
+  if (!EMAIL_PATTERN.test(email)) {
+    return { status: "error", errors: { email: "Enter a valid email address." }, values: { email } };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false },
+  });
+  if (error) {
+    logAuthFailure("requestEmailOtp", error);
+    return {
+      status: "error",
+      message: authErrorMessage(error.code, "We couldn't send a sign-in code. Please try again shortly."),
+      values: { email },
+    };
+  }
+
+  return { status: "sent", email };
+}
+
+export async function verifyEmailOtp(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = text(formData, "email").toLowerCase();
+  const code = text(formData, "code");
+  const values = { email };
+  const errors: FormState["errors"] = {};
+
+  if (!EMAIL_PATTERN.test(email)) errors.email = "Enter a valid email address.";
+  if (!/^\d{6}$/.test(code)) errors.code = "Enter the 6-digit code from your email.";
+  if (Object.keys(errors).length) return { status: "error", errors, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: "email" });
+  if (error) {
+    logAuthFailure("verifyEmailOtp", error);
+    return {
+      status: "error",
+      message: authErrorMessage(error.code, "We couldn't verify that code. Request a new one and try again."),
+      values,
+    };
+  }
+  if (!data.user) {
+    return { status: "error", message: "We couldn't verify your account. Please try again.", values };
+  }
+
+  const { role, error: roleError } = await getProfileRole(supabase, data.user.id);
+  if (roleError) {
+    return { status: "error", message: "We couldn't verify your account type. Please try again.", values };
+  }
+  if (!role) {
+    return { status: "error", message: "Your account type could not be verified. Please contact support.", values };
+  }
+
+  redirect(nextPathForRole(role, formData.get("next")));
+}
+
+export async function updateProfile(_prev: FormState, formData: FormData): Promise<FormState> {
+  const fullName = text(formData, "fullName");
+  const phoneInput = text(formData, "phone");
+  const phone = normalisePhone(phoneInput);
+  const values = { fullName, phone: phoneInput };
+  const errors: FormState["errors"] = {};
+
+  if (!fullName) errors.fullName = "Enter your full name.";
+  else if (fullName.length > 80) errors.fullName = "Use 80 characters or fewer.";
+  if (!phone) errors.phone = "Enter a South African mobile number, like 082 123 4567.";
+  if (Object.keys(errors).length) return { status: "error", errors, values };
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims.sub) {
+    return { status: "error", message: "Your session has expired. Sign in again to update your profile.", values };
+  }
+
+  const { error } = await supabase.rpc("update_own_profile", {
+    new_full_name: fullName,
+    new_phone: phone,
+  });
+  if (error) {
+    if (error.code === "23505") {
+      return { status: "error", errors: { phone: "This mobile number is already in use." }, values };
+    }
+    console.error(`[auth.updateProfile] Supabase request failed code=${error.code ?? "unknown"}`);
+    return { status: "error", message: "Could not update your profile. Please try again.", values };
+  }
+
+  revalidatePath("/account/profile");
+  revalidatePath("/account");
+  revalidatePath("/account/driver");
+  return { status: "success", message: "Your profile has been updated." };
 }
 
 export async function requestPasswordReset(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -131,8 +289,13 @@ export async function requestPasswordReset(_prev: FormState, formData: FormData)
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${await siteOrigin()}/auth/confirm?next=/reset-password`,
   });
-  if (error && (error.code === "over_email_send_rate_limit" || error.code === "over_request_rate_limit")) {
-    return { status: "error", message: authErrorMessage(error.code, ""), values: { email } };
+  if (error) {
+    logAuthFailure("requestPasswordReset", error);
+    return {
+      status: "error",
+      message: authErrorMessage(error.code, "We couldn't send a reset link right now. Please try again shortly."),
+      values: { email },
+    };
   }
 
   return { status: "sent", email };
@@ -149,6 +312,7 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
+    logAuthFailure("updatePassword", error);
     const message =
       error.name === "AuthSessionMissingError" || error.code === "session_not_found"
         ? "Your reset link has expired."
@@ -157,6 +321,74 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
   }
 
   redirect("/account");
+}
+
+export async function changePassword(_prev: FormState, formData: FormData): Promise<FormState> {
+  const currentPassword = String(formData.get("currentPassword") ?? "");
+  const password = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  const pwError = passwordError(password);
+  if (!currentPassword) return { status: "error", errors: { currentPassword: "Enter your current password." } };
+  if (pwError) return { status: "error", errors: { password: pwError } };
+  if (password !== confirmPassword) {
+    return { status: "error", errors: { confirmPassword: "The passwords don't match." } };
+  }
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const email = claims?.claims.email;
+  if (typeof email !== "string") {
+    return { status: "error", message: "Your session has expired. Sign in again to change your password." };
+  }
+
+  const { error: verifyError } = await supabase.auth.signInWithPassword({
+    email,
+    password: currentPassword,
+  });
+  if (verifyError) {
+    return { status: "error", errors: { currentPassword: "That current password is incorrect." } };
+  }
+
+  const { error: updateError } = await supabase.auth.updateUser({ password });
+  if (updateError) {
+    logAuthFailure("changePassword", updateError);
+    return {
+      status: "error",
+      message: authErrorMessage(updateError.code, "We couldn't update your password. Please try again."),
+    };
+  }
+
+  return { status: "success", message: "Your password has been updated." };
+}
+
+export async function signInWithGoogle(formData: FormData) {
+  const roleValue = formData.get("role");
+  const role = isRole(roleValue) ? roleValue : null;
+  const cookieStore = await cookies();
+  if (role) {
+    cookieStore.set("liftclub-oauth-role", role, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/auth/callback",
+      maxAge: 10 * 60,
+    });
+  } else {
+    cookieStore.delete("liftclub-oauth-role");
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: `${await siteOrigin()}/auth/callback?next=/account`,
+    },
+  });
+  if (error || !data.url) {
+    if (error) logAuthFailure("signInWithGoogle", error);
+    redirect("/sign-in?error=google");
+  }
+  redirect(data.url);
 }
 
 export async function signOut() {
