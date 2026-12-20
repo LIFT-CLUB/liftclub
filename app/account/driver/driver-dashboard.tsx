@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import Image from "next/image";
-import type { DocumentType } from "@/lib/documents/actions";
+import type { DocumentType, VehicleComplianceDocument } from "@/lib/documents/actions";
 import { DashboardHeader } from "../_components/dashboard-header";
 import { DocumentsSection } from "./sections/documents-section";
 import { VehiclesSection } from "./sections/vehicles-section";
@@ -14,6 +14,7 @@ import { RequestsSection } from "./sections/requests-section";
 import {
   BanknoteIcon,
   CarIcon,
+  ClockIcon,
   FileIcon,
   PlusIcon,
   UserIcon,
@@ -40,6 +41,7 @@ type Vehicle = {
   is_active: boolean;
   vehicle_photo_path: string | null;
   photo_url: string | null;
+  complianceDocuments: VehicleComplianceDocument[];
 };
 
 type Payout = {
@@ -68,11 +70,22 @@ type Props = {
   driverInfo: DriverInfo;
   isApproved: boolean;
   driverPhotoUrl: string | null;
+  vehicleComplianceAvailable: boolean;
 };
 
 type DashboardTab = "documents" | "vehicles" | "payout" | "info" | "requests";
 
-export function DriverDashboard({ firstName, driverStatus, documents, vehicles, payout, driverInfo, isApproved, driverPhotoUrl }: Props) {
+export function DriverDashboard({
+  firstName,
+  driverStatus,
+  documents,
+  vehicles,
+  payout,
+  driverInfo,
+  isApproved,
+  driverPhotoUrl,
+  vehicleComplianceAvailable,
+}: Props) {
   const [activeTab, setActiveTab] = useState<DashboardTab>("documents");
 
   const tabs = [
@@ -112,6 +125,13 @@ export function DriverDashboard({ firstName, driverStatus, documents, vehicles, 
           href: "/account/driver/earnings",
           tone: "bg-amber-100 text-amber-700 group-hover:bg-amber-500 group-hover:text-white",
         },
+        {
+          title: "Recurring requests",
+          description: "Review standing-seat series",
+          icon: <ClockIcon className="size-6" />,
+          href: "/account/driver/recurring-requests",
+          tone: "bg-violet-100 text-violet-700 group-hover:bg-violet-600 group-hover:text-white",
+        },
       ]
     : [
         {
@@ -141,6 +161,14 @@ export function DriverDashboard({ firstName, driverStatus, documents, vehicles, 
     <>
       <DashboardHeader role="driver" driverApproved={isApproved} />
       <div className="space-y-6">
+        {!vehicleComplianceAvailable && (
+          <div
+            role="status"
+            className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            Vehicle compliance uploads are unavailable until the database update is applied. Your other driver profile sections remain available.
+          </div>
+        )}
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">
             Driver dashboard
@@ -240,7 +268,10 @@ export function DriverDashboard({ firstName, driverStatus, documents, vehicles, 
           <DocumentsSection documents={documents} driverStatus={driverStatus} />
         )}
         {activeTab === "vehicles" && (
-          <VehiclesSection vehicles={vehicles} />
+          <VehiclesSection
+            vehicles={vehicles}
+            complianceAvailable={vehicleComplianceAvailable}
+          />
         )}
         {activeTab === "payout" && (
           <PayoutSection payout={payout} isApproved={isApproved} />

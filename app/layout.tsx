@@ -22,7 +22,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       data-scroll-behavior="smooth"
       className={`${inter.variable} h-full scroll-smooth antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-white font-sans text-slate-900">
+      <body className="flex min-h-full flex-col bg-canvas font-sans text-slate-900">
         {children}
         <NalaAssistant />
       </body>

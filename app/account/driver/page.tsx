@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { DriverDashboard } from "./driver-dashboard";
 
@@ -21,6 +22,7 @@ export default function DriverPage() {
 }
 
 async function DriverContent() {
+  await io();
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
@@ -35,12 +37,33 @@ async function DriverContent() {
     redirect("/account");
   }
 
-  const [{ data: documents }, { data: vehicles }, { data: payout }, { data: driverInfo }] = await Promise.all([
+  const [
+    { data: documents, error: documentsError },
+    { data: vehicles, error: vehiclesError },
+    { data: payout },
+    { data: driverInfo },
+    { data: vehicleComplianceDocuments, error: vehicleComplianceError },
+  ] = await Promise.all([
     supabase.from("driver_documents").select("document_type, file_path, file_name, mime_type, uploaded_at, reviewed_at, rejection_reason").eq("user_id", userId),
     supabase.from("vehicles").select("*").eq("driver_id", userId),
     supabase.from("driver_payouts").select("*").eq("driver_id", userId).maybeSingle(),
     supabase.from("driver_info").select("*").eq("driver_id", userId).maybeSingle(),
+    supabase
+      .from("driver_documents")
+      .select("id, vehicle_id, document_type, file_name, uploaded_at, reviewed_at, rejection_reason, document_date, expires_on, checklist_item, checked_at")
+      .eq("user_id", userId)
+      .not("vehicle_id", "is", null),
   ]);
+  const vehicleComplianceSchemaMissing = Boolean(
+    vehicleComplianceError && isMissingVehicleComplianceSchema(vehicleComplianceError),
+  );
+  if (
+    documentsError
+    || vehiclesError
+    || (vehicleComplianceError && !vehicleComplianceSchemaMissing)
+  ) {
+    throw new Error("Could not load your driver documents and vehicles.");
+  }
 
   const profilePhoto = documents?.find(
     (document) => document.document_type === "profile_photo" && document.mime_type.startsWith("image/"),
@@ -54,14 +77,23 @@ async function DriverContent() {
     driverPhotoUrl = photo.signedUrl;
   }
 
+  const complianceByVehicle = new Map<string, NonNullable<typeof vehicleComplianceDocuments>>();
+  for (const document of vehicleComplianceDocuments ?? []) {
+    if (!document.vehicle_id) continue;
+    const docs = complianceByVehicle.get(document.vehicle_id) ?? [];
+    docs.push(document);
+    complianceByVehicle.set(document.vehicle_id, docs);
+  }
+
   const vehiclesWithPhotos = await Promise.all(
     (vehicles ?? []).map(async (vehicle) => {
-      if (!vehicle.vehicle_photo_path) return { ...vehicle, photo_url: null };
+      const complianceDocuments = complianceByVehicle.get(vehicle.id) ?? [];
+      if (!vehicle.vehicle_photo_path) return { ...vehicle, photo_url: null, complianceDocuments };
       const { data: photo, error: photoError } = await supabase.storage
         .from("vehicle-photos")
         .createSignedUrl(vehicle.vehicle_photo_path, 3600);
       if (photoError) throw new Error("Could not load a vehicle photo.");
-      return { ...vehicle, photo_url: photo.signedUrl };
+      return { ...vehicle, photo_url: photo.signedUrl, complianceDocuments };
     }),
   );
 
@@ -78,6 +110,25 @@ async function DriverContent() {
       driverInfo={driverInfo}
       isApproved={isApproved}
       driverPhotoUrl={driverPhotoUrl}
+      vehicleComplianceAvailable={!vehicleComplianceSchemaMissing}
     />
   );
+}
+
+function isMissingVehicleComplianceSchema(error: { code: string; message: string }): boolean {
+  const message = error.message.toLowerCase();
+  const referencesComplianceColumn = [
+    "vehicle_id",
+    "document_date",
+    "expires_on",
+    "checklist_item",
+    "checked_at",
+  ].some((column) => message.includes(column));
+
+  return referencesComplianceColumn
+    && (
+      error.code === "42703"
+      || error.code === "PGRST204"
+      || message.includes("schema cache")
+    );
 }

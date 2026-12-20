@@ -52,6 +52,7 @@ function PasswordSignIn({ onUseEmailCode }: { onUseEmailCode: () => void }) {
         </Suspense>
         <Field
           name="email"
+          id="signin-email"
           label="Email address"
           type="email"
           autoComplete="email"
@@ -62,6 +63,7 @@ function PasswordSignIn({ onUseEmailCode }: { onUseEmailCode: () => void }) {
         />
         <Field
           name="password"
+          id="signin-password"
           label="Password"
           type="password"
           autoComplete="current-password"
@@ -120,6 +122,7 @@ function EmailCodeSignIn({ onUsePassword }: { onUsePassword: () => void }) {
           <input type="hidden" name="email" value={requestState.email} />
           <Field
             name="code"
+            id="signin-code"
             label="Email code"
             type="text"
             inputMode="numeric"
@@ -169,6 +172,7 @@ function EmailCodeSignIn({ onUsePassword }: { onUsePassword: () => void }) {
         </Suspense>
         <Field
           name="email"
+          id="signin-code-email"
           label="Email address"
           type="email"
           autoComplete="email"

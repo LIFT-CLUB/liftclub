@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { MapPinIcon } from "./icons";
+import { GAUTENG_LOCATION_SUGGESTIONS } from "@/lib/locations/gauteng";
 
 type Props = {
   id: string;
@@ -30,9 +31,18 @@ export function LocationCombobox({
   const listboxId = `${generatedId}-locations`;
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const filteredOptions = options
-    .filter((option) => option.toLocaleLowerCase().includes(value.trim().toLocaleLowerCase()))
-    .slice(0, 8);
+  const searchableOptions = useMemo(() => {
+    const uniqueOptions = new Map<string, string>();
+    for (const option of [...GAUTENG_LOCATION_SUGGESTIONS, ...options]) {
+      const location = option.trim();
+      if (location) uniqueOptions.set(location.toLocaleLowerCase(), location);
+    }
+    return [...uniqueOptions.values()].sort((first, second) => first.localeCompare(second));
+  }, [options]);
+  const query = value.trim().toLocaleLowerCase();
+  const filteredOptions = query
+    ? searchableOptions.filter((option) => option.toLocaleLowerCase().startsWith(query))
+    : [];
 
   function choose(option: string) {
     onChange(option);
@@ -147,13 +157,15 @@ export function LocationCombobox({
             ))
           ) : (
             <p className="px-3 py-3 text-sm text-slate-500">
-              No matching ride locations. You can still enter a custom address.
+              {query
+                ? "No listed Gauteng area matches. You can still enter a custom address."
+                : "Type a Gauteng town or suburb to see matching locations."}
             </p>
           )}
         </div>
       )}
       <p className="mt-1 text-xs text-slate-500">
-        Choose a published route location or enter a custom address.
+        Suggestions include Gauteng areas and current ride locations. You can also enter a custom address.
       </p>
     </div>
   );

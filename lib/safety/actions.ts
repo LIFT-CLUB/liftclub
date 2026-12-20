@@ -152,6 +152,14 @@ export async function reportSafetyIncident(
   if (error) return { status: "error", message: "Could not submit the safety report. Try again." };
 
   revalidateSafetyPages();
+  if (category === "vehicle_issue" && (rideId || bookingId)) {
+    revalidatePath("/account/driver");
+    revalidatePath("/account/driver/rides/publish");
+    return {
+      status: "success",
+      message: "Your report was sent to LiftClub administrators. The vehicle is paused until its safety documents are reviewed.",
+    };
+  }
   return { status: "success", message: "Your report was sent to LiftClub administrators." };
 }
 

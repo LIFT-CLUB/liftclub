@@ -29,6 +29,23 @@ export type DriverVerificationRecord = {
   documents: VerificationDocument[];
 };
 
+export type VehicleComplianceReview = {
+  id: string;
+  driver_name: string | null;
+  vehicle_name: string;
+  registration_number: string;
+  document_type: string;
+  file_name: string;
+  uploaded_at: string;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+  document_date: string | null;
+  expires_on: string | null;
+  checklist_item: string | null;
+  checked_at: string | null;
+  signed_url: string;
+};
+
 export type AdminIncidentRecord = {
   id: string;
   reporter_id: string;
@@ -176,6 +193,93 @@ export async function reviewDriverDocument(
   revalidatePath("/admin/driver-verification");
   revalidatePath("/account/driver");
   return { status: "success", message: `Document ${decision === "approve" ? "approved" : "rejected"}.` };
+}
+
+export async function getVehicleComplianceQueue(): Promise<VehicleComplianceReview[]> {
+  const { supabase } = await getAdminClient();
+  const { data: documents, error } = await supabase
+    .from("driver_documents")
+    .select("id, user_id, vehicle_id, document_type, file_path, file_name, uploaded_at, reviewed_at, rejection_reason, document_date, expires_on, checklist_item, checked_at")
+    .not("vehicle_id", "is", null)
+    .order("uploaded_at", { ascending: true });
+
+  if (error) throw new Error("Could not load vehicle compliance documents.");
+  const pendingDocuments = (documents ?? []).filter(
+    (document) => !document.reviewed_at || document.rejection_reason,
+  );
+  if (!pendingDocuments.length) return [];
+
+  const vehicleIds = [...new Set(pendingDocuments.map((document) => document.vehicle_id).filter(Boolean))];
+  const driverIds = [...new Set(pendingDocuments.map((document) => document.user_id))];
+  const [{ data: vehicles, error: vehiclesError }, { data: profiles, error: profilesError }] = await Promise.all([
+    supabase
+      .from("vehicles")
+      .select("id, make, model, year, registration_number")
+      .in("id", vehicleIds),
+    supabase.from("profiles").select("id, full_name").in("id", driverIds),
+  ]);
+  if (vehiclesError) throw new Error("Could not load vehicle details for compliance review.");
+  if (profilesError) throw new Error("Could not load driver names for compliance review.");
+  const vehicleById = new Map((vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
+  const driverById = new Map((profiles ?? []).map((profile) => [profile.id, profile.full_name]));
+
+  return Promise.all(pendingDocuments.map(async (document) => {
+    const vehicle = vehicleById.get(document.vehicle_id);
+    if (!vehicle) throw new Error("Could not find a vehicle associated with a compliance document.");
+    const { data: signedFile, error: signedFileError } = await supabase.storage
+      .from("driver-documents")
+      .createSignedUrl(document.file_path, 300);
+    if (signedFileError || !signedFile?.signedUrl) {
+      throw new Error("Could not create a secure vehicle-document preview.");
+    }
+
+    return {
+      id: document.id,
+      driver_name: driverById.get(document.user_id) ?? null,
+      vehicle_name: `${vehicle.year} ${vehicle.make} ${vehicle.model}`,
+      registration_number: vehicle.registration_number,
+      document_type: document.document_type,
+      file_name: document.file_name,
+      uploaded_at: document.uploaded_at,
+      reviewed_at: document.reviewed_at,
+      rejection_reason: document.rejection_reason,
+      document_date: document.document_date,
+      expires_on: document.expires_on,
+      checklist_item: document.checklist_item,
+      checked_at: document.checked_at,
+      signed_url: signedFile.signedUrl,
+    };
+  }));
+}
+
+export async function reviewVehicleComplianceDocument(
+  documentId: string,
+  decision: ReviewDecision,
+  rejectionReason = "",
+): Promise<AdminActionState> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(documentId)) {
+    return { status: "error", message: "Invalid vehicle document." };
+  }
+  if (decision !== "approve" && decision !== "reject") {
+    return { status: "error", message: "Choose an approval decision." };
+  }
+  const reason = rejectionReason.trim();
+  if (decision === "reject" && !reason) {
+    return { status: "error", message: "Add a reason before rejecting a document." };
+  }
+  if (reason.length > 500) return { status: "error", message: "Use 500 characters or fewer for the reason." };
+
+  const { supabase } = await getAdminClient();
+  const { error } = await supabase.rpc("review_vehicle_compliance_document", {
+    target_document_id: documentId,
+    decision,
+    rejection_reason: decision === "reject" ? reason : null,
+  });
+  if (error) return { status: "error", message: "Could not save this vehicle-document review." };
+
+  revalidatePath("/admin/driver-verification");
+  revalidatePath("/account/driver");
+  return { status: "success", message: `Vehicle document ${decision === "approve" ? "approved" : "rejected"}.` };
 }
 
 export async function getAdminIncidentReports(): Promise<AdminIncidentRecord[]> {

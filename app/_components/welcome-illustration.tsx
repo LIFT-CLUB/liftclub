@@ -1,135 +1,137 @@
 export function WelcomeIllustration() {
   return (
-    <div className="relative aspect-[1.52] w-full overflow-hidden rounded-[1.75rem] bg-[#edf6f2]">
+    <div className="relative aspect-[1.8] w-full overflow-hidden rounded-[1.75rem] bg-brand-50">
       <svg
-        viewBox="0 0 760 500"
+        viewBox="0 0 900 500"
         preserveAspectRatio="xMidYMid meet"
         className="absolute inset-0 size-full"
         aria-hidden="true"
       >
         <defs>
-          <linearGradient id="welcome-sky" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id="welcome-sky" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#ffffff" />
-            <stop offset="1" stopColor="#e9f4ef" />
+            <stop offset=".58" stopColor="#eef5ff" />
+            <stop offset="1" stopColor="#e9f8ed" />
           </linearGradient>
-          <filter id="phone-shadow" x="-30%" y="-20%" width="160%" height="150%">
-            <feDropShadow dx="0" dy="12" stdDeviation="10" floodColor="#183a35" floodOpacity=".23" />
+          <linearGradient id="welcome-road" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#8fb9fb" />
+            <stop offset=".55" stopColor="#5cb526" />
+            <stop offset="1" stopColor="#7ac82e" />
+          </linearGradient>
+          <filter id="welcome-shadow" x="-25%" y="-20%" width="150%" height="160%">
+            <feDropShadow dx="0" dy="12" stdDeviation="10" floodColor="#0b2249" floodOpacity=".2" />
           </filter>
-          <clipPath id="front-screen">
-            <rect x="423" y="82" width="154" height="337" rx="20" />
+          <filter id="welcome-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="8" result="glow" />
+            <feMerge>
+              <feMergeNode in="glow" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <clipPath id="welcome-phone-one">
+            <rect x="432" y="106" width="157" height="317" rx="19" />
           </clipPath>
-          <clipPath id="back-screen">
-            <rect x="597" y="116" width="126" height="278" rx="17" />
+          <clipPath id="welcome-phone-two">
+            <rect x="647" y="128" width="141" height="285" rx="18" />
           </clipPath>
         </defs>
 
-        <rect width="760" height="500" fill="url(#welcome-sky)" />
-
-        <g aria-hidden="true">
-          <g fill="#dcebe5">
-            <path d="M0 386V283h52v103zm61 0V241h59v145zm68 0V267h43v119zm53 0V218h62v168zm72 0V252h48v134zm58 0V288h54v98z" />
-          </g>
-          <g fill="#fff" fillOpacity=".72">
-            <path d="M10 294h7v10h-7zm18 0h7v10h-7zm18 0h7v10h-7zm-36 20h7v10h-7zm18 0h7v10h-7zm18 0h7v10h-7zm-36 20h7v10h-7zm18 0h7v10h-7zm18 0h7v10h-7z" />
-            <path d="M72 253h8v11h-8zm19 0h8v11h-8zm19 0h8v11h-8zm-38 21h8v11h-8zm19 0h8v11h-8zm19 0h8v11h-8zm-38 21h8v11h-8zm19 0h8v11h-8zm19 0h8v11h-8z" />
-            <path d="M192 232h8v12h-8zm20 0h8v12h-8zm20 0h8v12h-8zm-40 22h8v12h-8zm20 0h8v12h-8zm20 0h8v12h-8zm-40 22h8v12h-8zm20 0h8v12h-8zm20 0h8v12h-8z" />
-          </g>
+        <rect width="900" height="500" fill="url(#welcome-sky)" />
+        <path d="M0 316 98 277l74 26 74-89 66 44 79-108 86 82 72-61 71 52 75-74 79 74 75-40v317H0z" fill="#dbe9ff" fillOpacity=".42" />
+        <g fill="#cfe4dc">
+          <path d="M0 398V309h38v89zm43 0V276h45v122zm51 0V330h37v68zm43 0V250h55v148zm62 0V292h48v106zm55 0V270h58v128zm67 0V314h45v84zm52 0V232h68v166zm76 0V286h49v112zm57 0V258h59v140zm67 0V301h45v97zm53 0V244h64v154zm72 0V292h53v106zm61 0V267h48v131z" />
+        </g>
+        <g fill="#ffffff" fillOpacity=".82">
+          <path d="M10 329h7v10h-7zm18 0h7v10h-7zm-18 20h7v10h-7zm18 0h7v10h-7zm42-59h7v10h-7zm18 0h7v10h-7zm-18 20h7v10h-7zm18 0h7v10h-7zm105-39h8v11h-8zm19 0h8v11h-8zm-19 21h8v11h-8zm19 0h8v11h-8zm98 30h8v11h-8zm18 0h8v11h-8zm-18 21h8v11h-8zm18 0h8v11h-8zm158-79h8v11h-8zm20 0h8v11h-8zm-20 21h8v11h-8zm20 0h8v11h-8zm115 38h8v11h-8zm19 0h8v11h-8zm-19 21h8v11h-8zm19 0h8v11h-8z" />
         </g>
 
-        <g aria-hidden="true">
-          <path d="M-70 480C36 453 196 489 258 424S269 340 205 293" fill="none" stroke="#bce2d7" strokeWidth="118" strokeLinecap="round" />
-          <path d="M-70 480C36 453 196 489 258 424S269 340 205 293" fill="none" stroke="#f8fcfa" strokeWidth="4" strokeDasharray="18 15" strokeLinecap="round" />
+        <path d="M0 438C138 393 227 440 333 426s114-74 215-85 194 13 352-72" fill="none" stroke="#dbe9ff" strokeWidth="84" strokeLinecap="round" />
+        <path d="M0 438C138 393 227 440 333 426s114-74 215-85 194 13 352-72" fill="none" stroke="url(#welcome-road)" strokeWidth="5" strokeLinecap="round" filter="url(#welcome-glow)" />
+        <path d="M0 438C138 393 227 440 333 426s114-74 215-85 194 13 352-72" fill="none" stroke="#ffffff" strokeOpacity=".8" strokeWidth="2" strokeDasharray="12 16" strokeLinecap="round" />
+
+        <g transform="translate(145 172)">
+          <circle cx="0" cy="0" r="44" fill="#5cb526" fillOpacity=".1" />
+          <path d="M0 38C-21 17-34 2-34-14a34 34 0 1 1 68 0C34 2 21 17 0 38Z" fill="#0b5fd3" />
+          <circle cy="-14" r="11" fill="#ffffff" />
         </g>
 
-        <g aria-hidden="true" transform="translate(180 315)">
-          <circle cx="0" cy="78" r="32" fill="#08785e" fillOpacity=".12" />
-          <path d="M0 70C-32 70-56 46-56 18a56 56 0 1 1 112 0C56 46 32 70 0 70Z" fill="#08785e" />
-          <circle cx="0" cy="18" r="18" fill="#ffffff" />
+        <g transform="translate(34 322)" filter="url(#welcome-shadow)">
+          <ellipse cx="153" cy="109" rx="142" ry="15" fill="#0b2249" fillOpacity=".12" />
+          <path d="M16 79 33 51q8-15 28-18l39-30q12-9 30-9h73q19 0 32 14l32 32q27 6 36 27l6 27-16 13H23z" fill="#ffffff" stroke="#bdd6ff" strokeWidth="4" />
+          <path d="m110 3-37 31h88V-6h-12q-23 0-39 9zm64-9v40h82l-27-27q-8-13-25-13z" fill="#8fb9fb" stroke="#ffffff" strokeWidth="3" />
+          <path d="M20 74h290" stroke="#5cb526" strokeWidth="7" strokeLinecap="round" />
+          <rect x="22" y="63" width="25" height="13" rx="6" fill="#7ac82e" />
+          <rect x="286" y="63" width="18" height="13" rx="6" fill="#0b5fd3" />
+          <circle cx="86" cy="94" r="25" fill="#0b2249" stroke="#ffffff" strokeWidth="6" />
+          <circle cx="86" cy="94" r="9" fill="#8fb9fb" />
+          <circle cx="247" cy="94" r="25" fill="#0b2249" stroke="#ffffff" strokeWidth="6" />
+          <circle cx="247" cy="94" r="9" fill="#8fb9fb" />
+        </g>
+        <g transform="translate(99 280)">
+          <rect width="110" height="36" rx="18" fill="#ffffff" stroke="#dbe9ff" />
+          <circle cx="20" cy="18" r="6" fill="#5cb526" />
+          <text x="36" y="22" fill="#0c418f" fontSize="13" fontWeight="700">Shared route</text>
         </g>
 
-        <g transform="translate(0 0)">
-        <g filter="url(#phone-shadow)" transform="rotate(5 660 255)">
-          <rect x="586" y="102" width="148" height="307" rx="27" fill="#18252b" />
-          <rect x="591" y="108" width="138" height="295" rx="23" fill="#fff" />
-          <rect x="638" y="113" width="51" height="12" rx="6" fill="#111a20" />
-          <g clipPath="url(#back-screen)">
-            <rect x="597" y="116" width="126" height="278" fill="#f5f8f8" />
-            <path d="M597 169h126M597 227h126M597 285h126M633 116v278M681 116v278" stroke="#d4dddd" strokeWidth="2" />
-            <path d="m612 149 13 54 41 16 21 41 20 9" fill="none" stroke="#21a281" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="666" cy="219" r="6" fill="#08785e" stroke="#fff" strokeWidth="3" />
-            <circle cx="707" cy="269" r="7" fill="#08785e" stroke="#fff" strokeWidth="3" />
-            <rect x="603" y="300" width="114" height="75" rx="12" fill="#fff" />
-            <text x="612" y="319" fill="#15242a" fontSize="9" fontWeight="700">Your lift is on the way</text>
-            <circle cx="621" cy="344" r="11" fill="#dcefe9" />
-            <path d="M616 346h10l-2-5h-6z" fill="#08785e" />
-            <text x="639" y="343" fill="#223339" fontSize="8" fontWeight="700">Your driver</text>
-            <text x="639" y="354" fill="#6c7d80" fontSize="7">Car details are ready</text>
-            <rect x="612" y="366" width="96" height="20" rx="7" fill="#08785e" />
-            <text x="660" y="379" textAnchor="middle" fill="#fff" fontSize="7" fontWeight="700">Contact driver</text>
-          </g>
-        </g>
-
-        <g filter="url(#phone-shadow)" transform="rotate(-4 500 253)">
-          <rect x="414" y="65" width="173" height="375" rx="31" fill="#172329" />
-          <rect x="420" y="72" width="161" height="361" rx="26" fill="#fff" />
-          <rect x="471" y="78" width="58" height="13" rx="7" fill="#111a20" />
-          <g clipPath="url(#front-screen)">
-            <rect x="423" y="82" width="154" height="337" fill="#fff" />
-            <text x="434" y="104" fill="#172329" fontSize="8" fontWeight="700">9:41</text>
-            <path d="M434 120h9m-9 4h9m-9 4h6" stroke="#24343a" strokeWidth="2" strokeLinecap="round" />
-            <text x="434" y="154" fill="#172329" fontSize="16" fontWeight="800">Where would</text>
-            <text x="434" y="172" fill="#172329" fontSize="16" fontWeight="800">you like to go?</text>
-            <rect x="432" y="183" width="137" height="32" rx="9" fill="#f1f5f5" />
-            <circle cx="446" cy="199" r="4" fill="none" stroke="#68797b" strokeWidth="1.5" />
-            <text x="456" y="202" fill="#748184" fontSize="8">Enter destination</text>
-
-            <g fill="#f2f6f5">
-              <rect x="432" y="224" width="31" height="43" rx="8" />
-              <rect x="467" y="224" width="31" height="43" rx="8" />
-              <rect x="502" y="224" width="31" height="43" rx="8" />
-              <rect x="537" y="224" width="31" height="43" rx="8" />
-            </g>
-            <g fill="#08785e">
-              <circle cx="447" cy="239" r="5" />
-              <circle cx="482" cy="239" r="5" />
-              <circle cx="517" cy="239" r="5" />
-              <circle cx="552" cy="239" r="5" />
-            </g>
-            <g fill="#36464a" fontSize="7" fontWeight="600" textAnchor="middle">
-              <text x="447" y="257">Home</text>
-              <text x="482" y="257">Work</text>
-              <text x="517" y="257">School</text>
-              <text x="552" y="257">Saved</text>
-            </g>
-
-            <rect x="432" y="275" width="137" height="67" rx="11" fill="#08785e" />
-            <text x="443" y="295" fill="#fff" fontSize="10" fontWeight="700">Share the ride.</text>
-            <text x="443" y="308" fill="#fff" fontSize="10" fontWeight="700">Save together.</text>
-            <circle cx="545" cy="307" r="19" fill="#d5efe7" />
-            <circle cx="539" cy="302" r="5" fill="#08785e" />
-            <circle cx="551" cy="302" r="5" fill="#08785e" />
-            <path d="M531 316c1-7 14-7 15 0m-1 0c1-7 14-7 15 0" fill="#08785e" />
-
-            <text x="433" y="361" fill="#172329" fontSize="9" fontWeight="800">Lift options</text>
-            <text x="550" y="361" fill="#08785e" fontSize="7" fontWeight="700">See all</text>
+        <g transform="rotate(-5 510 260)" filter="url(#welcome-shadow)">
+          <rect x="420" y="88" width="181" height="354" rx="29" fill="#0b2249" />
+          <rect x="426" y="94" width="169" height="342" rx="24" fill="#ffffff" />
+          <rect x="481" y="101" width="58" height="12" rx="6" fill="#0b2249" />
+          <g clipPath="url(#welcome-phone-one)">
+            <rect x="432" y="106" width="157" height="317" fill="#ffffff" />
+            <text x="446" y="135" fill="#0f3772" fontSize="10" fontWeight="700">LIFTCLUB</text>
+            <text x="446" y="165" fill="#0b2249" fontSize="17" fontWeight="800">Find a lift</text>
+            <text x="446" y="181" fill="#64748b" fontSize="9">Where are you heading?</text>
+            <rect x="444" y="192" width="132" height="35" rx="10" fill="#eef5ff" stroke="#dbe9ff" />
+            <circle cx="458" cy="209" r="5" fill="none" stroke="#0b5fd3" strokeWidth="2" />
+            <text x="470" y="212" fill="#64748b" fontSize="9">Enter destination</text>
             <g>
-              <rect x="432" y="368" width="42" height="42" rx="8" fill="#f2f6f5" />
-              <rect x="480" y="368" width="42" height="42" rx="8" fill="#f2f6f5" />
-              <rect x="528" y="368" width="42" height="42" rx="8" fill="#f2f6f5" />
-              <circle cx="453" cy="382" r="7" fill="#08785e" />
-              <circle cx="501" cy="382" r="7" fill="#1b8c71" />
-              <circle cx="549" cy="382" r="7" fill="#e1a939" />
-              <text x="453" y="402" textAnchor="middle" fill="#26383a" fontSize="7" fontWeight="700">Work</text>
-              <text x="501" y="402" textAnchor="middle" fill="#26383a" fontSize="7" fontWeight="700">School</text>
-              <text x="549" y="402" textAnchor="middle" fill="#26383a" fontSize="7" fontWeight="700">Trips</text>
+              <rect x="444" y="238" width="39" height="42" rx="10" fill="#eef5ff" />
+              <rect x="490" y="238" width="39" height="42" rx="10" fill="#eef5ff" />
+              <rect x="537" y="238" width="39" height="42" rx="10" fill="#eef5ff" />
+              <circle cx="463" cy="252" r="6" fill="#0b5fd3" />
+              <circle cx="509" cy="252" r="6" fill="#5cb526" />
+              <circle cx="556" cy="252" r="6" fill="#7ac82e" />
+              <text x="463" y="271" textAnchor="middle" fill="#0f3772" fontSize="7" fontWeight="700">Work</text>
+              <text x="509" y="271" textAnchor="middle" fill="#0f3772" fontSize="7" fontWeight="700">Study</text>
+              <text x="556" y="271" textAnchor="middle" fill="#0f3772" fontSize="7" fontWeight="700">Other</text>
             </g>
-            <path d="M432 414h137" stroke="#e5ebea" />
-            <circle cx="447" cy="426" r="4" fill="#08785e" />
-            <circle cx="480" cy="426" r="4" fill="#bdc9c8" />
-            <circle cx="515" cy="426" r="4" fill="#bdc9c8" />
-            <circle cx="550" cy="426" r="4" fill="#bdc9c8" />
+            <text x="446" y="302" fill="#0b2249" fontSize="11" fontWeight="800">Nearby rides</text>
+            <g>
+              <rect x="444" y="310" width="132" height="45" rx="10" fill="#f3f8ff" />
+              <circle cx="461" cy="332" r="10" fill="#dbe9ff" />
+              <path d="M455 334h12l-2-6h-8z" fill="#0b5fd3" />
+              <text x="478" y="329" fill="#0b2249" fontSize="8" fontWeight="700">To the city</text>
+              <text x="478" y="341" fill="#64748b" fontSize="7">3 seats · 8:10 AM</text>
+              <rect x="444" y="362" width="132" height="45" rx="10" fill="#f3f8ff" />
+              <circle cx="461" cy="384" r="10" fill="#e9f8ed" />
+              <path d="M455 386h12l-2-6h-8z" fill="#3a9a26" />
+              <text x="478" y="381" fill="#0b2249" fontSize="8" fontWeight="700">To campus</text>
+              <text x="478" y="393" fill="#64748b" fontSize="7">2 seats · 8:25 AM</text>
+            </g>
           </g>
         </g>
+
+        <g transform="rotate(5 717 267)" filter="url(#welcome-shadow)">
+          <rect x="636" y="112" width="163" height="320" rx="27" fill="#0b2249" />
+          <rect x="642" y="118" width="151" height="308" rx="22" fill="#ffffff" />
+          <rect x="687" y="124" width="60" height="11" rx="6" fill="#0b2249" />
+          <g clipPath="url(#welcome-phone-two)">
+            <rect x="647" y="128" width="141" height="285" fill="#f7fbff" />
+            <path d="M647 169h141M647 216h141M647 263h141M647 310h141M682 128v285M729 128v285M765 128v285" stroke="#dbe9ff" strokeWidth="2" />
+            <path d="m658 165 27 42 39 5 31 44 17 6" fill="none" stroke="#5cb526" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="685" cy="207" r="6" fill="#0b5fd3" stroke="#ffffff" strokeWidth="3" />
+            <path d="M755 232C746 222 741 216 741 209a14 14 0 1 1 28 0c0 7-5 13-14 23Z" fill="#5cb526" />
+            <circle cx="755" cy="208" r="4" fill="#ffffff" />
+            <rect x="654" y="287" width="127" height="112" rx="13" fill="#ffffff" stroke="#dbe9ff" />
+            <text x="666" y="308" fill="#0b2249" fontSize="10" fontWeight="800">Your trip</text>
+            <circle cx="674" cy="331" r="10" fill="#dbe9ff" />
+            <path d="M669 333h10l-2-5h-6z" fill="#0b5fd3" />
+            <text x="691" y="330" fill="#0b2249" fontSize="8" fontWeight="700">Driver confirmed</text>
+            <text x="691" y="342" fill="#64748b" fontSize="7">Pickup details ready</text>
+            <rect x="665" y="359" width="105" height="26" rx="9" fill="#0b5fd3" />
+            <text x="718" y="376" textAnchor="middle" fill="#ffffff" fontSize="8" fontWeight="700">View ride</text>
+          </g>
         </g>
       </svg>
     </div>

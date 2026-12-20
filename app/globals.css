@@ -25,7 +25,7 @@
   --color-leaf-600: #3a9a26;
   --color-leaf-700: #1f852d;
 
-  --color-canvas: #f5f7fc;
+  --color-canvas: #f3f5ff;
 
   --animate-route: route-dash 1.2s linear infinite;
 
@@ -38,4 +38,54 @@
 
 body {
   font-feature-settings: "cv11", "ss01";
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(ellipse at 12% 8%, rgb(99 102 241 / 10%), transparent 34rem),
+    radial-gradient(ellipse at 90% 20%, rgb(217 70 239 / 8%), transparent 30rem),
+    linear-gradient(135deg, #f8fbff 0%, #f1f3ff 52%, #fff8fc 100%);
+  background-attachment: fixed;
+}
+
+.bg-canvas {
+  background-color: rgb(243 245 255 / 62%);
+}
+
+.bg-slate-50 {
+  background-color: rgb(248 249 255 / 62%);
+}
+
+.bg-white[class*="rounded-"][class*="border"] {
+  border-color: rgb(255 255 255 / 78%);
+  background-color: rgb(255 255 255 / 72%);
+  background-image: linear-gradient(135deg, rgb(255 255 255 / 88%), rgb(255 255 255 / 58%));
+  box-shadow:
+    0 18px 46px -28px rgb(34 42 79 / 28%),
+    inset 0 1px 0 rgb(255 255 255 / 90%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+}
+
+a.bg-white[class*="rounded-"][class*="border"] {
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+a.bg-white[class*="rounded-"][class*="border"]:hover {
+  transform: translateY(-2px);
+  border-color: rgb(255 255 255 / 96%);
+  box-shadow:
+    0 22px 54px -26px rgb(34 42 79 / 34%),
+    inset 0 1px 0 rgb(255 255 255 / 96%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a.bg-white[class*="rounded-"][class*="border"] {
+    transition: none;
+  }
+
+  a.bg-white[class*="rounded-"][class*="border"]:hover {
+    transform: none;
+  }
 }

@@ -15,12 +15,15 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
 export function Field({ name, label, error, hint, labelAside, type = "text", ...input }: FieldProps) {
   const [visible, setVisible] = useState(false);
   const isPassword = type === "password";
-  const describedBy = [error && `${name}-error`, hint && `${name}-hint`].filter(Boolean).join(" ") || undefined;
+  const inputId = input.id ?? name;
+  const errorId = `${inputId}-error`;
+  const hintId = `${inputId}-hint`;
+  const describedBy = [error && errorId, hint && hintId].filter(Boolean).join(" ") || undefined;
 
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <label htmlFor={name} className="text-sm font-medium text-slate-700">
+        <label htmlFor={inputId} className="text-sm font-medium text-slate-700">
           {label}
         </label>
         {labelAside}
@@ -32,8 +35,11 @@ export function Field({ name, label, error, hint, labelAside, type = "text", ...
             : "border-slate-300 focus-within:border-brand-500 focus-within:ring-brand-100"
         }`}
       >
+        <span aria-hidden="true" className="ml-3 grid size-5 shrink-0 place-items-center text-violet-500">
+          <FieldIcon name={name} type={type} />
+        </span>
         <input
-          id={name}
+          id={inputId}
           name={name}
           type={isPassword && visible ? "text" : type}
           aria-invalid={error ? true : undefined}
@@ -67,16 +73,46 @@ export function Field({ name, label, error, hint, labelAside, type = "text", ...
         )}
       </div>
       {hint && (
-        <div id={`${name}-hint`} className="mt-1.5 text-xs text-slate-500">
+        <div id={hintId} className="mt-1.5 text-xs text-slate-500">
           {hint}
         </div>
       )}
       {error && (
-        <p id={`${name}-error`} className="mt-1.5 text-sm text-red-700">
+        <p id={errorId} className="mt-1.5 text-sm text-red-700">
           {error}
         </p>
       )}
     </div>
+  );
+}
+
+function FieldIcon({ name, type }: { name: string; type: string }) {
+  const icon = type === "password" || name.toLowerCase().includes("code")
+    ? "lock"
+    : type === "email" || name.toLowerCase().includes("email")
+      ? "mail"
+      : "user";
+  if (icon === "mail") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-4">
+        <rect x="3" y="5" width="18" height="14" rx="3" />
+        <path d="m4 7 8 6 8-6" />
+      </svg>
+    );
+  }
+  if (icon === "lock") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-4">
+        <rect x="4" y="10" width="16" height="11" rx="2.5" />
+        <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-4">
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20a7 7 0 0 1 14 0" />
+    </svg>
   );
 }
 
@@ -119,7 +155,7 @@ export function SubmitButton({ children, pendingLabel }: { children: ReactNode; 
     <button
       type="submit"
       disabled={pending}
-      className="inline-flex h-11.5 w-full items-center justify-center rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white shadow-sm shadow-brand-600/30 transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait disabled:opacity-70"
+      className="inline-flex h-11.5 w-full items-center justify-center rounded-xl bg-linear-to-r from-violet-600 to-blue-600 px-5 text-sm font-semibold text-white shadow-md shadow-violet-600/30 transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 disabled:cursor-wait disabled:opacity-70"
     >
       {pending ? pendingLabel : children}
     </button>

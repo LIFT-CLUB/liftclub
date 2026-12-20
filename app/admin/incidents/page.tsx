@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { getProfileRole } from "@/lib/auth/access";
 import { getAdminIncidentReports } from "@/lib/admin/actions";
 import { createClient } from "@/lib/supabase/server";
+import { DashboardHeader } from "@/app/account/_components/dashboard-header";
 import { SiteFooter } from "@/app/_components/site-footer";
-import { SiteHeader } from "@/app/_components/site-header";
 import { IncidentQueue } from "./incident-queue";
 
 export const metadata: Metadata = {
@@ -26,9 +26,9 @@ export default async function AdminIncidentsPage() {
   const incidents = await getAdminIncidentReports();
   return (
     <>
-      <SiteHeader />
       <main id="main" className="flex-1 bg-canvas">
         <div className="mx-auto max-w-5xl px-5 py-14 sm:px-8 sm:py-20">
+          <DashboardHeader role="admin" />
           <IncidentQueue incidents={incidents} />
         </div>
       </main>

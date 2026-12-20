@@ -4,9 +4,38 @@ import { useState } from "react";
 import Link from "next/link";
 import { requestToJoinRide, type RideState } from "@/lib/rides/actions";
 import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon } from "@/app/_components/icons";
+import { RecurringBookingForm } from "./recurring-booking-form";
 import { formatRand } from "@/lib/pricing";
 
-type Ride = { id: string; origin_address: string; destination_address: string; departure_time: string; available_seats: number; price_per_seat_cents: number; route_distance_meters: number | null; notes: string | null; profiles: { id: string; full_name: string } | { id: string; full_name: string }[] | null; vehicles: { id: string; make: string; model: string; year: number; colour: string } | { id: string; make: string; model: string; year: number; colour: string }[] | null };
+type Ride = {
+  id: string;
+  origin_address: string;
+  destination_address: string;
+  departure_time: string;
+  available_seats: number;
+  price_per_seat_cents: number;
+  route_distance_meters: number | null;
+  notes: string | null;
+  profiles: { id: string; full_name: string } | { id: string; full_name: string }[] | null;
+  vehicles: {
+    id: string;
+    make: string;
+    model: string;
+    year: number;
+    colour: string;
+    registration_number: string;
+    is_active: boolean;
+  } | {
+    id: string;
+    make: string;
+    model: string;
+    year: number;
+    colour: string;
+    registration_number: string;
+    is_active: boolean;
+  }[] | null;
+  driverRatingSummary: { average: number; count: number };
+};
 
 export function SearchResults({ rides }: { rides: Ride[] }) {
   if (rides.length === 0) {
@@ -39,6 +68,8 @@ function RideCard({ ride }: { ride: Ride }) {
   const [dropoff, setDropoff] = useState("");
   const [notes, setNotes] = useState("");
   const departure = new Date(ride.departure_time);
+  const vehicle = Array.isArray(ride.vehicles) ? ride.vehicles[0] : ride.vehicles;
+  const driver = Array.isArray(ride.profiles) ? ride.profiles[0] : ride.profiles;
 
   async function handleBooking() {
     const result = await requestToJoinRide(ride.id, seats, pickup, dropoff, notes);
@@ -56,7 +87,15 @@ function RideCard({ ride }: { ride: Ride }) {
       )}
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1">
-          {ride.vehicles && <p className="text-xs text-slate-500">{Array.isArray(ride.vehicles) ? ride.vehicles[0]?.year : ride.vehicles.year} {Array.isArray(ride.vehicles) ? ride.vehicles[0]?.make : ride.vehicles.make} {Array.isArray(ride.vehicles) ? ride.vehicles[0]?.model : ride.vehicles.model} ({Array.isArray(ride.vehicles) ? ride.vehicles[0]?.colour : ride.vehicles.colour})</p>}
+          {vehicle && (
+            <div className="rounded-xl border border-brand-100 bg-brand-50/70 p-3">
+              <p className="text-xs font-semibold text-slate-800">
+                {vehicle.year} {vehicle.make} {vehicle.model} ({vehicle.colour})
+              </p>
+              <p className="mt-1 text-xs text-slate-700">Registration plate: <strong>{vehicle.registration_number}</strong></p>
+              <p className="mt-1 text-[11px] text-slate-600">Before boarding, make sure the car and plate match these details.</p>
+            </div>
+          )}
           <div className="mt-2 space-y-1">
             <div className="flex items-start gap-2"><MapPinIcon className="mt-0.5 size-4 text-brand-600 shrink-0" /><p className="text-sm text-slate-900">{ride.origin_address}</p></div>
             <div className="flex items-start gap-2"><MapPinIcon className="mt-0.5 size-4 text-emerald-600 shrink-0" /><p className="text-sm text-slate-900">{ride.destination_address}</p></div>
@@ -71,7 +110,18 @@ function RideCard({ ride }: { ride: Ride }) {
               {((ride.route_distance_meters ?? 0) / 1000).toFixed(1)} km route · R6.50 per passenger-km
             </p>
           )}
-          {ride.profiles && <p className="mt-2 text-sm text-slate-500">Driver: {Array.isArray(ride.profiles) ? ride.profiles[0]?.full_name : ride.profiles.full_name}</p>}
+          {driver && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="text-sm text-slate-500">Driver: {driver.full_name}</p>
+              {ride.driverRatingSummary.count > 0 ? (
+                <p className="text-xs font-medium text-violet-700">
+                  {ride.driverRatingSummary.average.toFixed(1)}/5 Bayesian score · {ride.driverRatingSummary.count} revealed
+                </p>
+              ) : (
+                <p className="text-xs text-slate-500">New driver · no revealed ratings yet</p>
+              )}
+            </div>
+          )}
         </div>
       </div>
       {!showForm ? (
@@ -108,6 +158,7 @@ function RideCard({ ride }: { ride: Ride }) {
           </div>
         </div>
       )}
+      <RecurringBookingForm ride={ride} />
     </div>
   );
 }

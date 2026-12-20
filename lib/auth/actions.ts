@@ -28,9 +28,9 @@ async function siteOrigin() {
   return url.origin;
 }
 
-function logAuthFailure(action: string, error: { code?: string; status?: number; name?: string }) {
+function logAuthFailure(action: string, error: { code?: string; status?: number; name?: string; message?: string }) {
   console.error(
-    `[auth.${action}] Supabase request failed code=${error.code ?? "unknown"} status=${error.status ?? "unknown"} name=${error.name ?? "unknown"}`,
+    `[auth.${action}] Supabase request failed code=${error.code ?? "unknown"} status=${error.status ?? "unknown"} name=${error.name ?? "unknown"} message=${error.message ?? "unknown"}`,
   );
 }
 
@@ -149,6 +149,37 @@ export async function resendConfirmation(_prev: FormState, formData: FormData): 
     return { status: "error", message: authErrorMessage(error.code, "We couldn't resend the email. Try again shortly."), email };
   }
   return { status: "sent", message: "Sent. Check your inbox and spam folder.", email };
+}
+
+export async function verifySignupOtp(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = text(formData, "email").toLowerCase();
+  const code = text(formData, "code");
+  const values = { email };
+  const errors: FormState["errors"] = {};
+
+  if (!EMAIL_PATTERN.test(email)) errors.email = "Enter a valid email address.";
+  if (!/^\d{6}$/.test(code)) errors.code = "Enter the 6-digit code from your email.";
+  if (Object.keys(errors).length) return { status: "error", errors, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: "signup" });
+  if (error) {
+    logAuthFailure("verifySignupOtp", error);
+    return {
+      status: "error",
+      message: authErrorMessage(error.code, "We couldn't verify that code. Request a new code and try again."),
+      values,
+    };
+  }
+  if (!data.user) {
+    return { status: "error", message: "We couldn't verify your account. Please try again.", values };
+  }
+
+  const { role, error: roleError } = await getProfileRole(supabase, data.user.id);
+  if (roleError) {
+    return { status: "error", message: "We couldn't verify your account type. Please try again.", values };
+  }
+  redirect(nextPathForRole(role, "/account"));
 }
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {

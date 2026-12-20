@@ -11,6 +11,7 @@ import { LiveLocationSharing } from "@/app/account/_components/live-location-sha
 import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
 import type { TrustedContact } from "@/lib/safety/actions";
 import { formatRand } from "@/lib/pricing";
+import { RatingForm } from "./rating-form";
 
 type Booking = {
   id: string;
@@ -58,9 +59,20 @@ type Props = {
   refundRequest: RefundRequest;
   contacts: TrustedContact[];
   currentUserId: string;
+  existingRating: { rating: number; tags: string[]; review: string | null } | null;
+  ratingRevealed: boolean;
+  driverRating: { rating: number; tags: string[]; review: string | null } | null;
 };
 
-export function BookingDetails({ booking, refundRequest, contacts, currentUserId }: Props) {
+export function BookingDetails({
+  booking,
+  refundRequest,
+  contacts,
+  currentUserId,
+  existingRating,
+  ratingRevealed,
+  driverRating,
+}: Props) {
   const ride = booking.rides?.[0];
 
   const [actionState, setActionState] = useState<BookingState | null>(null);
@@ -183,6 +195,7 @@ export function BookingDetails({ booking, refundRequest, contacts, currentUserId
               {ride.vehicles[0].year} {ride.vehicles[0].make} {ride.vehicles[0].model}
             </p>
             <p className="text-sm text-slate-600">{ride.vehicles[0].colour} | {ride.vehicles[0].registration_number}</p>
+            <p className="mt-2 text-xs font-medium text-amber-800">Before boarding, confirm the vehicle and registration plate match this booking.</p>
           </div>
         )}
 
@@ -223,6 +236,25 @@ export function BookingDetails({ booking, refundRequest, contacts, currentUserId
         departureTime={ride.departure_time}
         contacts={contacts}
       />
+
+      {booking.status === "completed" && ride.status === "completed" && (
+        <>
+          <RatingForm
+            bookingId={booking.id}
+            driverName={ride.profiles?.[0]?.full_name || "your driver"}
+            existingRating={existingRating}
+            locked={ratingRevealed}
+          />
+          {driverRating && (
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+              <h2 className="text-lg font-semibold text-slate-900">Your driver&apos;s rating of you</h2>
+              <p className="mt-2 text-sm text-slate-600">{driverRating.rating}/5 stars</p>
+              {driverRating.tags.length > 0 && <p className="mt-1 text-sm text-slate-600">Tags: {driverRating.tags.join(", ")}</p>}
+              {driverRating.review && <p className="mt-3 text-sm text-slate-700">{driverRating.review}</p>}
+            </section>
+          )}
+        </>
+      )}
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-slate-900">Notes for the Driver</h2>

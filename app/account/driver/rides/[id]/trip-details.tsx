@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { acceptRequest, rejectRequest } from "@/lib/driver/actions";
 import { completeRide, startRide, type RideState } from "@/lib/rides/actions";
@@ -12,6 +13,7 @@ import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
 import { BookingConversation } from "@/app/account/_components/booking-conversation";
 import type { TrustedContact } from "@/lib/safety/actions";
 import { formatRand } from "@/lib/pricing";
+import { RiderRatingForm } from "./rider-rating-form";
 
 type Ride = {
   id: string;
@@ -50,6 +52,8 @@ type OptimizedStop = {
 
 type Request = {
   id: string;
+  rider_id: string;
+  recurring_series_id: string | null;
   seats_requested: number;
   pickup_address: string | null;
   pickup_lat: number | null;
@@ -64,6 +68,10 @@ type Request = {
     id: string;
     full_name: string;
   }[] | null;
+  ratingRevealed: boolean;
+  riderRating: { rating: number; tags: string[]; review: string | null } | null;
+  driverRating: { rating: number; tags: string[]; review: string | null } | null;
+  riderRatingSummary: { average: number; count: number };
 };
 
 type Props = {
@@ -71,6 +79,7 @@ type Props = {
   requests: Request[];
   optimizedStops: OptimizedStop[];
   stopOrderError: string | null;
+  mapsDemoMode: boolean;
   contacts: TrustedContact[];
   currentUserId: string;
 };
@@ -80,6 +89,7 @@ export function TripDetails({
   requests,
   optimizedStops,
   stopOrderError,
+  mapsDemoMode,
   contacts,
   currentUserId,
 }: Props) {
@@ -94,6 +104,7 @@ export function TripDetails({
   const pendingRequests = localRequests.filter((r) => r.status === "pending");
   const acceptedRequests = localRequests.filter((r) => r.status === "accepted");
   const rejectedRequests = localRequests.filter((r) => r.status === "rejected");
+  const completedRequests = localRequests.filter((r) => r.status === "completed");
 
   async function handleStart() {
     const result = await startRide(ride.id);
@@ -253,7 +264,9 @@ export function TripDetails({
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
           <h2 className="text-lg font-semibold text-slate-900">Passenger stop order</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Stops are ordered by driving time, with each passenger picked up before their drop-off.
+            {mapsDemoMode
+              ? "The no-cost Demo Key lists stops in passenger-request order. Confirm the sequence before departure."
+              : "Stops are ordered by driving time, with each passenger picked up before their drop-off."}
           </p>
           {stopOrderError ? (
             <Alert tone="error">{stopOrderError}</Alert>
@@ -288,7 +301,7 @@ export function TripDetails({
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-slate-900">Requests</h2>
 
-        {pendingRequests.length === 0 && acceptedRequests.length === 0 && rejectedRequests.length === 0 && (
+        {pendingRequests.length === 0 && acceptedRequests.length === 0 && rejectedRequests.length === 0 && completedRequests.length === 0 && (
           <p className="mt-4 text-sm text-slate-500">No requests yet.</p>
         )}
 
@@ -323,6 +336,36 @@ export function TripDetails({
             <p className="text-sm font-medium text-slate-500">Declined ({rejectedRequests.length})</p>
             {rejectedRequests.map((request) => (
               <RequestCard key={request.id} request={request} showStatus />
+            ))}
+          </div>
+        )}
+
+        {completedRequests.length > 0 && (
+          <div className="mt-6 space-y-4">
+            <p className="text-sm font-medium text-slate-700">Completed bookings ({completedRequests.length})</p>
+            {completedRequests.map((request) => (
+              <article key={request.id} className="space-y-3 rounded-xl border border-slate-200 p-4">
+                <RequestCard request={request} showStatus />
+                {request.riderRatingSummary.count > 0 && (
+                  <p className="text-sm text-slate-600">
+                    Passenger score: <strong>{request.riderRatingSummary.average.toFixed(1)}/5</strong>
+                    <span className="ml-1 text-xs text-slate-500">(Bayesian score, {request.riderRatingSummary.count} revealed ratings)</span>
+                  </p>
+                )}
+                {request.driverRating && (
+                  <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+                    <p className="font-medium">Passenger&apos;s rating of you: {request.driverRating.rating}/5</p>
+                    {request.driverRating.tags.length > 0 && <p className="mt-1">Tags: {request.driverRating.tags.join(", ")}</p>}
+                    {request.driverRating.review && <p className="mt-1">{request.driverRating.review}</p>}
+                  </div>
+                )}
+                <RiderRatingForm
+                  bookingId={request.id}
+                  riderName={request.profiles?.[0]?.full_name || "this passenger"}
+                  existingRating={request.riderRating}
+                  locked={request.ratingRevealed}
+                />
+              </article>
             ))}
           </div>
         )}
@@ -362,7 +405,14 @@ function RequestCard({ request, onAccept, onReject, showStatus }: RequestCardPro
         </div>
       </div>
 
-      {showStatus ? (
+      {request.recurring_series_id ? (
+        <Link
+          href="/account/driver/recurring-requests"
+          className="shrink-0 rounded-lg border border-brand-200 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
+        >
+          Review series
+        </Link>
+      ) : showStatus ? (
         <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${
           request.status === "accepted" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"
         }`}>

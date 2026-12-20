@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { getProfileRole } from "@/lib/auth/access";
 import { getAdminDashboardStats } from "@/lib/admin/actions";
 import { createClient } from "@/lib/supabase/server";
+import { DashboardHeader } from "@/app/account/_components/dashboard-header";
 import { SiteFooter } from "@/app/_components/site-footer";
-import { SiteHeader } from "@/app/_components/site-header";
 
 export const metadata: Metadata = {
   title: "Admin Dashboard | LiftClub",
@@ -54,9 +54,9 @@ export default async function AdminDashboardPage() {
 
   return (
     <>
-      <SiteHeader />
       <main id="main" className="flex-1 bg-canvas">
         <div className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-16">
+          <DashboardHeader role="admin" />
           <div className="mb-8">
             <p className="text-sm font-bold uppercase tracking-[0.14em] text-brand-700">
               LiftClub administration
