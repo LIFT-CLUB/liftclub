@@ -6,7 +6,6 @@ import { Suspense, useActionState, useState } from "react";
 import { CarIcon, PinIcon } from "@/app/_components/icons";
 import {
   resendConfirmation,
-  signInWithGoogle,
   signUp,
   verifySignupOtp,
   type FormState,
@@ -119,18 +118,6 @@ export function SignUpForm() {
       </div>
 
       <SubmitButton pendingLabel="Creating your account…">Create account</SubmitButton>
-      <div className="relative py-1 text-center text-xs text-slate-400">
-        <span className="bg-white px-2">or</span>
-        <span aria-hidden="true" className="absolute inset-x-0 top-1/2 -z-10 border-t border-slate-200" />
-      </div>
-      <button
-        type="submit"
-        formAction={signInWithGoogle}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-      >
-        <span aria-hidden="true" className="text-base font-bold text-brand-600">G</span>
-        Continue with Google
-      </button>
     </form>
   );
 }

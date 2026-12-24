@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getProfileRole } from "@/lib/auth/access";
@@ -398,36 +398,6 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
   }
 
   return { status: "success", message: "Your password has been updated." };
-}
-
-export async function signInWithGoogle(formData: FormData) {
-  const roleValue = formData.get("role");
-  const role = isRole(roleValue) ? roleValue : null;
-  const cookieStore = await cookies();
-  if (role) {
-    cookieStore.set("liftclub-oauth-role", role, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/auth/callback",
-      maxAge: 10 * 60,
-    });
-  } else {
-    cookieStore.delete("liftclub-oauth-role");
-  }
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: `${await siteOrigin()}/auth/callback?next=/account`,
-    },
-  });
-  if (error || !data.url) {
-    if (error) logAuthFailure("signInWithGoogle", error);
-    redirect("/sign-in?error=google");
-  }
-  redirect(data.url);
 }
 
 export async function signOut() {
