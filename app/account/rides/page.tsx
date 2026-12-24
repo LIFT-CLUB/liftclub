@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { SiteFooter } from "@/app/_components/site-footer";
 import { SiteHeader } from "@/app/_components/site-header";
 import { MyBookingsList } from "./my-bookings-list";
@@ -12,25 +13,7 @@ export const metadata: Metadata = {
 
 export const instant = false;
 
-export default async function RidesPage() {
-  const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
-  const userId = claims?.claims.sub;
-
-  if (!userId) {
-    return (
-      <>
-        <SiteHeader />
-        <main id="main" className="flex-1 bg-canvas">
-          <div className="mx-auto max-w-3xl px-5 py-14 sm:px-8 sm:py-20">
-            <p className="text-slate-600">Sign in to view your rides.</p>
-          </div>
-        </main>
-        <SiteFooter />
-      </>
-    );
-  }
-
+export default function RidesPage() {
   return (
     <>
       <SiteHeader />
@@ -47,11 +30,12 @@ export default async function RidesPage() {
 }
 
 async function MyBookingsContent() {
+  await io();
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
 
-  if (!userId) return null;
+  if (!userId) return <p className="text-slate-600">Sign in to view your rides.</p>;
 
   const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   if (profileError) throw new Error("Could not verify your account type.");

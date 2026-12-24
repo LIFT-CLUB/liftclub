@@ -36,6 +36,8 @@ You need Node.js 20.9.0 or newer.
 
 4. Open http://localhost:3000
 
+Android users can install the HTTPS-hosted site from their browser using its web app manifest. A Google Play release additionally needs a production site URL and a signed Android package; the Capacitor/Play Store package is not configured yet.
+
 Tech Stack
 
 Next.js 16
@@ -63,5 +65,7 @@ Recurring booking requests require `supabase/migrations/0025_recurring_bookings.
 Vehicle roadworthiness checks require `supabase/migrations/0026_vehicle_compliance.sql` after migration 0025. Each vehicle needs an approved registration document, a current licence disc, current insurance documentation, and either a roadworthy certificate dated within 12 months or an administrator-approved, timestamped checklist covering tyres, brakes, lights, and seatbelts within the last 30 days. Vehicle-issue reports pause that vehicle until its documents are reviewed again. Insurance-document wording should receive legal review before production use.
 
 Mutual driver/rider ratings require `supabase/migrations/0027_mutual_ratings.sql` after migration 0026. Both parties can submit a 1–5 star rating, optional short review, and quick tags (`On time`, `No-show`, `Safe driving`, `Rude`). Ratings remain hidden from the other party until both submit or 48 hours after ride completion. Public scores use a Bayesian average with a five-review prior based on the visible global mean; unreviewed rides are not included. Safety incidents are reported separately and do not become ratings.
+
+Migration `0028_accepted_ride_locations.sql` enables public reads of scheduled ride listings under row-level security and lets accepted riders access opt-in live locations before a ride starts. Apply it after migration 0027.
 
 Women-only trips remain disabled pending legal review of equality-law and POPIA implications. Paystack is also not configured: no live checkout or recurring payment is available until valid provider credentials and production setup are supplied.

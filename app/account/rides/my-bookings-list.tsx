@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ClockIcon, CarIcon, UserIcon, BanknoteIcon } from "@/app/_components/icons";
 import { formatRand } from "@/lib/pricing";
 
@@ -38,15 +39,27 @@ type Props = {
 };
 
 export function MyBookingsList({ bookings }: Props) {
-  const now = new Date();
+  const [now, setNow] = useState<number | null>(null);
 
-  const upcomingBookings = bookings.filter(
-    (b) => (b.status === "pending" || b.status === "accepted") && b.rides && b.rides[0] && new Date(b.rides[0].departure_time) >= now && b.rides[0].status === "scheduled"
-  );
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setNow(Date.now()));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
-  const pastBookings = bookings.filter(
-    (b) => !upcomingBookings.includes(b)
-  );
+  const upcomingBookings = now === null
+    ? []
+    : bookings.filter(
+        (b) =>
+          (b.status === "pending" || b.status === "accepted")
+          && b.rides
+          && b.rides[0]
+          && new Date(b.rides[0].departure_time).getTime() >= now
+          && b.rides[0].status === "scheduled",
+      );
+
+  const pastBookings = now === null
+    ? []
+    : bookings.filter((b) => !upcomingBookings.includes(b));
 
   return (
     <div className="space-y-6">
@@ -60,6 +73,15 @@ export function MyBookingsList({ bookings }: Props) {
           <CarIcon className="mx-auto size-10 text-slate-400" />
           <p className="mt-3 text-sm text-slate-600">No rides booked yet.</p>
           <p className="mt-1 text-sm text-slate-500">Search for a ride to get started.</p>
+        </div>
+      )}
+
+      {now === null && bookings.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="font-medium text-slate-700">Your bookings</h2>
+          {bookings.map((booking) => (
+            <BookingCard key={booking.id} booking={booking} />
+          ))}
         </div>
       )}
 

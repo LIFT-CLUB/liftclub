@@ -7,7 +7,7 @@ import { WelcomeIllustration } from "./_components/welcome-illustration";
 export const metadata: Metadata = {
   title: "Join LiftClub | Share the ride. Save together.",
   description:
-    "Join LiftClub as a driver or rider and share the ride with your community.",
+    "Join LiftClub as a driver or customer and share the ride with your community.",
 };
 
 export default function Home() {
@@ -82,11 +82,11 @@ export default function Home() {
               <span className="text-base font-extrabold tracking-wide">DRIVER</span>
             </Link>
             <Link
-              href="/sign-up?role=rider"
+              href="/customer-entry"
               className="group flex min-h-14 flex-col items-center justify-center rounded-2xl border border-white/35 bg-linear-to-br from-emerald-600 to-teal-800 px-4 py-2 text-center text-white shadow-[0_14px_26px_-12px_rgba(4,120,87,0.62)] transition hover:-translate-y-1 hover:shadow-[0_22px_34px_-14px_rgba(4,120,87,0.7)] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-emerald-700"
             >
               <span className="text-[11px] font-medium text-white/80">Register as a</span>
-              <span className="text-base font-extrabold tracking-wide">RIDER</span>
+              <span className="text-base font-extrabold tracking-wide">CUSTOMER</span>
             </Link>
           </div>
           <p className="mt-2 text-center text-xs font-medium text-slate-600 sm:mt-4">

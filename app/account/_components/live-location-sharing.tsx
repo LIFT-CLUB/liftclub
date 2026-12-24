@@ -7,9 +7,10 @@ import { getRideLocations, shareRideLocation, stopSharingRideLocation, type Trip
 type Props = {
   rideId: string;
   currentUserId: string;
+  driverId: string;
 };
 
-export function LiveLocationSharing({ rideId, currentUserId }: Props) {
+export function LiveLocationSharing({ rideId, currentUserId, driverId }: Props) {
   const [locations, setLocations] = useState<TripLocation[]>([]);
   const [isSharing, setIsSharing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -106,7 +107,7 @@ export function LiveLocationSharing({ rideId, currentUserId }: Props) {
     <section className="rounded-3xl border border-sky-200 bg-white p-6 sm:p-8">
       <h2 className="text-lg font-semibold text-slate-900">Live trip locations</h2>
       <p className="mt-1 text-sm text-slate-600">
-        Location is shared only after you opt in and is visible only to participants in this active ride. Only the latest point is kept.
+        After a booking is accepted, the driver can choose to share their live location with accepted riders. Sharing is optional, visible only to ride participants, and stops when the ride ends. Only the latest point is kept.
       </p>
       {message && <div className="mt-4"><Alert tone={message.includes("Could not") || message.includes("denied") ? "error" : "info"}>{message}</Alert></div>}
       <div className="mt-4 flex flex-wrap gap-3">
@@ -128,6 +129,7 @@ export function LiveLocationSharing({ rideId, currentUserId }: Props) {
         <ul className="mt-4 space-y-3">
           {locations.map((location) => {
             const isOwnLocation = location.user_id === currentUserId;
+            const isDriver = location.user_id === driverId;
             const isStale = now > 0 && now - new Date(location.updated_at).getTime() > 60000;
             const mapUrl = `https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=16/${location.latitude}/${location.longitude}`;
             const south = Math.max(-90, location.latitude - 0.01);
@@ -144,7 +146,9 @@ export function LiveLocationSharing({ rideId, currentUserId }: Props) {
               <li key={location.user_id} className="rounded-xl border border-slate-200 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-slate-900">{isOwnLocation ? "Your location" : "Trip participant"}</p>
+                    <p className="text-sm font-medium text-slate-900">
+                      {isOwnLocation ? "Your location" : isDriver ? "Driver's location" : "Passenger's location"}
+                    </p>
                     <p className="text-xs text-slate-500">
                       {isStale ? "Last location is over a minute old" : `Updated ${new Date(location.updated_at).toLocaleTimeString()}`}
                     </p>
@@ -155,7 +159,7 @@ export function LiveLocationSharing({ rideId, currentUserId }: Props) {
                 </div>
                 <SharedLocationMap
                   embedUrl={embedUrl}
-                  title={`Map showing ${isOwnLocation ? "your" : "a trip participant's"} shared location`}
+                  title={`Map showing ${isOwnLocation ? "your" : isDriver ? "the driver's" : "a passenger's"} shared location`}
                 />
               </li>
             );

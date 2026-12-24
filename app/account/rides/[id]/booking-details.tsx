@@ -90,7 +90,35 @@ export function BookingDetails({
     );
   }
 
+  const driverId = ride.profiles?.[0]?.id;
   const departure = new Date(ride.departure_time);
+
+  function shareRideOnWhatsApp(rideDetails: NonNullable<Booking["rides"]>[number]) {
+    const vehicle = rideDetails.vehicles?.[0];
+    const details = [
+      "LiftClub ride details",
+      `Booking reference: ${booking.id.slice(0, 8).toUpperCase()}`,
+      `Status: ${bookingStatus}`,
+      `Driver: ${rideDetails.profiles?.[0]?.full_name || "Not listed"}`,
+      `Route: ${rideDetails.origin_address} to ${rideDetails.destination_address}`,
+      `Departure: ${departure.toLocaleString()}`,
+      booking.pickup_address && `Pickup: ${booking.pickup_address}`,
+      booking.dropoff_address && `Drop-off: ${booking.dropoff_address}`,
+      booking.notes && `Your note: ${booking.notes}`,
+      rideDetails.notes && `Driver's note: ${rideDetails.notes}`,
+      `Seats: ${booking.seats_requested}`,
+      `Total: ${formatRand(rideDetails.price_per_seat_cents * booking.seats_requested)}`,
+      vehicle && `Vehicle: ${vehicle.year} ${vehicle.make} ${vehicle.model}, ${vehicle.colour}, registration ${vehicle.registration_number}`,
+      `LiftClub: ${window.location.origin}`,
+    ].filter((line): line is string => Boolean(line));
+
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(details.join("\n"))}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  }
+
   const isPast = departure < new Date();
   const isCancelled = bookingStatus === "cancelled" || ride.status === "cancelled";
   const isCompleted = bookingStatus === "completed" || ride.status === "completed";
@@ -218,10 +246,24 @@ export function BookingDetails({
             <p className="mt-1 text-slate-700">{booking.dropoff_address}</p>
           </div>
         )}
+        <div className="mt-6 border-t border-slate-100 pt-4">
+          <button
+            type="button"
+            onClick={() => shareRideOnWhatsApp(ride)}
+            className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
+            Share ride details on WhatsApp
+          </button>
+          <p className="mt-2 text-xs text-slate-500">
+            The WhatsApp message includes the route, schedule, addresses, fare, vehicle, and any booking notes.
+          </p>
+        </div>
       </div>
 
-      {ride.status === "in_progress" && bookingStatus === "accepted" && (
-        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} />
+      {(ride.status === "scheduled" || ride.status === "in_progress")
+        && bookingStatus === "accepted"
+        && driverId && (
+        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} driverId={driverId} />
       )}
 
       {(bookingStatus === "accepted" || bookingStatus === "completed") && (

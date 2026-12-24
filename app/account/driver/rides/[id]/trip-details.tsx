@@ -256,8 +256,12 @@ export function TripDetails({
         )}
       </div>
 
-      {rideStatus === "in_progress" && (
-        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} />
+      {(rideStatus === "scheduled" || rideStatus === "in_progress") && acceptedRequests.length > 0 && (
+        <LiveLocationSharing
+          rideId={ride.id}
+          currentUserId={currentUserId}
+          driverId={ride.profiles?.[0]?.id ?? currentUserId}
+        />
       )}
 
       {acceptedRequests.length > 0 && (
