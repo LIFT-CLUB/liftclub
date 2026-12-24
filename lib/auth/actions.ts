@@ -61,6 +61,14 @@ function authErrorMessage(code: string | undefined, fallback: string) {
   }
 }
 
+function signupErrorMessage(error: { code?: string; message?: string }) {
+  if (error.message?.toLowerCase().includes("error sending confirmation email")) {
+    return "We couldn't send your confirmation email. Please try again later. If this keeps happening, ask the LiftClub administrator to check the email delivery settings.";
+  }
+
+  return authErrorMessage(error.code, "We couldn't create your account. Please try again.");
+}
+
 export async function signUp(_prev: FormState, formData: FormData): Promise<FormState> {
   const fullName = text(formData, "fullName");
   const email = text(formData, "email").toLowerCase();
@@ -95,7 +103,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
 
   if (error) {
     logAuthFailure("signUp", error);
-    return { status: "error", message: authErrorMessage(error.code, "We couldn't create your account. Please try again."), values };
+    return { status: "error", message: signupErrorMessage(error), values };
   }
 
   if (data.session) redirect(dashboardPathForRole(role));

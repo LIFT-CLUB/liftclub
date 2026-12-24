@@ -6,7 +6,9 @@ import { getProfileRole } from "@/lib/auth/access";
 import {
   geocodeAddress,
   getDrivingDistanceMeters,
+  getDrivingRouteMetrics,
   GoogleMapsError,
+  resolveAddress,
   type Coordinates,
 } from "@/lib/maps/google";
 import { createClient } from "@/lib/supabase/server";
@@ -25,6 +27,7 @@ import {
 } from "@/lib/rides/recurrence";
 
 export type RidePricingQuote = ReturnType<typeof calculateRidePricing> & {
+  drivingDurationSeconds: number;
   packages: ReturnType<typeof calculateCommuterPackagePrices>;
 };
 
@@ -452,18 +455,51 @@ export async function getRidePricingQuote(
 
   try {
     const [origin, destination] = await Promise.all([
-      geocodeAddress(cleanOrigin),
-      geocodeAddress(cleanDestination),
+      resolveAddress(cleanOrigin),
+      resolveAddress(cleanDestination),
     ]);
+    const route = await getDrivingRouteMetrics(origin, destination);
     const pricing = calculateRidePricing(
-      await getDrivingDistanceMeters(origin, destination),
+      route.distanceMeters,
     );
     return {
       status: "success",
       quote: {
         ...pricing,
+        drivingDurationSeconds: route.durationSeconds,
         packages: calculateCommuterPackagePrices(pricing.farePerSeatCents),
       },
+    };
+  } catch (error) {
+    if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
+    throw error;
+  }
+}
+
+export async function resolveRideAddress(
+  input: string,
+): Promise<
+  | { status: "success"; address: string; latitude: number; longitude: number }
+  | { status: "error"; message: string }
+> {
+  const address = input.trim();
+  if (address.length < 5 || address.length > 250) {
+    return { status: "error", message: "Enter a full street address between 5 and 250 characters." };
+  }
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims.sub) {
+    return { status: "error", message: "Sign in to confirm an exact street address." };
+  }
+
+  try {
+    const resolved = await resolveAddress(address);
+    return {
+      status: "success",
+      address: resolved.formattedAddress,
+      latitude: resolved.latitude,
+      longitude: resolved.longitude,
     };
   } catch (error) {
     if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
@@ -696,7 +732,15 @@ export async function startRide(rideId: string): Promise<RideState> {
     .select("id")
     .maybeSingle();
 
-  if (error) return { status: "error", message: "Could not start this ride. Try again." };
+  if (error) {
+    if (error.message.includes("Verify all accepted riders")) {
+      return {
+        status: "error",
+        message: "Ask each accepted rider for their six-digit pickup PIN and verify it before starting the trip.",
+      };
+    }
+    return { status: "error", message: "Could not start this ride. Try again." };
+  }
   if (!data) return { status: "error", message: "This ride is no longer scheduled." };
   revalidateRidePages(rideId);
   return { status: "success", message: "Ride started. Location sharing is available if you opt in." };
@@ -772,12 +816,12 @@ export async function requestToJoinRide(
     return { status: "error", errors: { notes: "Use 500 characters or fewer." } };
   }
 
-  let pickupCoordinates: Coordinates;
-  let dropoffCoordinates: Coordinates;
+  let pickup: Awaited<ReturnType<typeof resolveAddress>>;
+  let dropoff: Awaited<ReturnType<typeof resolveAddress>>;
   try {
-    [pickupCoordinates, dropoffCoordinates] = await Promise.all([
-      geocodeAddress(cleanPickup),
-      geocodeAddress(cleanDropoff),
+    [pickup, dropoff] = await Promise.all([
+      resolveAddress(cleanPickup),
+      resolveAddress(cleanDropoff),
     ]);
   } catch (error) {
     if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
@@ -787,12 +831,12 @@ export async function requestToJoinRide(
   const { data, error } = await supabase.rpc("request_to_join_ride", {
     target_ride_id: rideId,
     requested_seats: seats,
-    requested_pickup_address: cleanPickup,
-    requested_dropoff_address: cleanDropoff,
-    requested_pickup_lat: pickupCoordinates.latitude,
-    requested_pickup_lng: pickupCoordinates.longitude,
-    requested_dropoff_lat: dropoffCoordinates.latitude,
-    requested_dropoff_lng: dropoffCoordinates.longitude,
+    requested_pickup_address: pickup.formattedAddress,
+    requested_dropoff_address: dropoff.formattedAddress,
+    requested_pickup_lat: pickup.latitude,
+    requested_pickup_lng: pickup.longitude,
+    requested_dropoff_lat: dropoff.latitude,
+    requested_dropoff_lng: dropoff.longitude,
     requested_notes: cleanNotes || null,
   });
   if (error) {

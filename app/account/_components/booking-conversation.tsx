@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { getBookingMessages, sendBookingMessage, type BookingMessage } from "@/lib/communications/actions";
+import { createClient } from "@/lib/supabase/browser";
 
 type Props = {
   bookingId: string;
@@ -28,13 +29,28 @@ export function BookingConversation({ bookingId, currentUserId }: Props) {
   }, [bookingId]);
 
   useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`booking-messages-${bookingId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "booking_messages",
+          filter: `booking_id=eq.${bookingId}`,
+        },
+        () => void refreshMessages(),
+      )
+      .subscribe();
     const initialTimer = window.setTimeout(() => void refreshMessages(), 0);
     const timer = window.setInterval(() => void refreshMessages(), 12000);
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(timer);
+      void supabase.removeChannel(channel);
     };
-  }, [refreshMessages]);
+  }, [bookingId, refreshMessages]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

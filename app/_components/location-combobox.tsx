@@ -3,6 +3,7 @@
 import { useId, useMemo, useState } from "react";
 import { MapPinIcon } from "./icons";
 import { GAUTENG_LOCATION_SUGGESTIONS } from "@/lib/locations/gauteng";
+import { resolveRideAddress } from "@/lib/rides/actions";
 
 type Props = {
   id: string;
@@ -31,6 +32,9 @@ export function LocationCombobox({
   const listboxId = `${generatedId}-locations`;
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [isResolving, setIsResolving] = useState(false);
+  const [resolvedAddress, setResolvedAddress] = useState<string | null>(null);
+  const [resolutionMessage, setResolutionMessage] = useState<string | null>(null);
   const searchableOptions = useMemo(() => {
     const uniqueOptions = new Map<string, string>();
     for (const option of [...GAUTENG_LOCATION_SUGGESTIONS, ...options]) {
@@ -46,8 +50,30 @@ export function LocationCombobox({
 
   function choose(option: string) {
     onChange(option);
+    setResolvedAddress(null);
+    setResolutionMessage(null);
     setIsOpen(false);
     setActiveIndex(-1);
+  }
+
+  async function findFullAddress() {
+    if (isResolving) return;
+    setIsResolving(true);
+    setResolutionMessage(null);
+    try {
+      const result = await resolveRideAddress(value);
+      if (result.status === "error") {
+        setResolvedAddress(null);
+        setResolutionMessage(result.message);
+        return;
+      }
+      onChange(result.address);
+      setResolvedAddress(result.address);
+      setResolutionMessage("Google Maps confirmed this street address.");
+      setIsOpen(false);
+    } finally {
+      setIsResolving(false);
+    }
   }
 
   return (
@@ -84,6 +110,8 @@ export function LocationCombobox({
           onFocus={() => setIsOpen(true)}
           onChange={(event) => {
             onChange(event.target.value);
+            setResolvedAddress(null);
+            setResolutionMessage(null);
             setIsOpen(true);
             setActiveIndex(-1);
           }}
@@ -128,6 +156,22 @@ export function LocationCombobox({
           </svg>
         </button>
       </div>
+      <button
+        type="button"
+        onClick={() => void findFullAddress()}
+        disabled={isResolving || value.trim().length < 5}
+        className="mt-2 text-xs font-semibold text-brand-700 underline underline-offset-2 disabled:cursor-not-allowed disabled:text-slate-400"
+      >
+        {isResolving ? "Confirming address..." : "Find full street address"}
+      </button>
+      {resolvedAddress && (
+        <p className="mt-1 text-sm font-medium text-slate-800" role="status">
+          Confirmed address: {resolvedAddress}
+        </p>
+      )}
+      {resolutionMessage && !resolvedAddress && (
+        <p className="mt-1 text-sm text-slate-600" role="status">{resolutionMessage}</p>
+      )}
       {isOpen && (
         <div
           id={listboxId}
@@ -165,7 +209,7 @@ export function LocationCombobox({
         </div>
       )}
       <p className="mt-1 text-xs text-slate-500">
-        Suggestions include Gauteng areas and current ride locations. You can also enter a custom address.
+        Enter a house number and street, then confirm the full address. Suggestions include Gauteng areas and current ride locations.
       </p>
     </div>
   );

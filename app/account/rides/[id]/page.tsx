@@ -29,7 +29,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const { data: booking } = await supabase
     .from("ride_requests")
     .select(
-      `id, seats_requested, pickup_address, dropoff_address, notes, status, created_at,
+      `id, seats_requested, pickup_address, pickup_lat, pickup_lng, dropoff_address, notes, status, created_at,
        rides(
          id, origin_address, destination_address, departure_time, price_per_seat, price_per_seat_cents, status, notes, available_seats,
          vehicles(id, make, model, year, colour, registration_number),
@@ -42,6 +42,17 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
 
   if (!booking) {
     notFound();
+  }
+
+  let pickupCode: string | null = null;
+  if (booking.status === "accepted") {
+    const { data: verification, error: pickupCodeError } = await supabase
+      .from("pickup_verifications")
+      .select("pickup_code")
+      .eq("booking_id", id)
+      .maybeSingle();
+    if (pickupCodeError) throw new Error("Could not load your private pickup PIN.");
+    pickupCode = verification?.pickup_code ?? null;
   }
 
   const [
@@ -73,6 +84,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
         <div className="mx-auto max-w-3xl px-5 py-14 sm:px-8 sm:py-20">
           <BookingDetails
             booking={booking}
+            pickupCode={pickupCode}
             refundRequest={refundRequest}
             contacts={contacts ?? []}
             currentUserId={userId}

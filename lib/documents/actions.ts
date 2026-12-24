@@ -7,6 +7,7 @@ import { getProfileRole } from "@/lib/auth/access";
 export type DocumentType = "id_document" | "drivers_licence" | "profile_photo";
 export type DocumentState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<DocumentType, string>>; uploaded?: Partial<Record<DocumentType, { path: string; name: string }>> };
 export type VehicleDocumentType = "vehicle_registration" | "licence_disc" | "insurance" | "roadworthy_certificate";
+export type RegistrationDocumentType = "green_book" | "smart_card";
 export type VehicleChecklistItem = "tyres" | "brakes" | "lights" | "seatbelts";
 export type VehicleComplianceDocument = {
   id: string;
@@ -16,6 +17,8 @@ export type VehicleComplianceDocument = {
   uploaded_at: string;
   reviewed_at: string | null;
   rejection_reason: string | null;
+  review_note: string | null;
+  registration_document_type: RegistrationDocumentType | null;
   document_date: string | null;
   expires_on: string | null;
   checklist_item: VehicleChecklistItem | null;
@@ -24,7 +27,7 @@ export type VehicleComplianceDocument = {
 export type VehicleComplianceState = {
   status?: "error" | "success";
   message?: string;
-  errors?: Partial<Record<"file" | "documentDate" | "expiresOn", string>>;
+  errors?: Partial<Record<"file" | "documentDate" | "expiresOn" | "registrationType", string>>;
 };
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -60,7 +63,7 @@ export async function uploadDocument(_prev: DocumentState, formData: FormData): 
 
   const { data: existingDoc, error: existingDocError } = await supabase
     .from("driver_documents")
-    .select("file_path, reviewed_at, rejection_reason")
+    .select("id, file_path, reviewed_at, rejection_reason, review_note")
     .eq("user_id", userId)
     .eq("document_type", documentType)
     .maybeSingle();
@@ -68,12 +71,8 @@ export async function uploadDocument(_prev: DocumentState, formData: FormData): 
   if (existingDoc?.reviewed_at && !existingDoc.rejection_reason) {
     return { status: "error", message: "Approved documents are locked. Contact support if one needs correction." };
   }
-
-  if (existingDoc?.file_path) {
-    const { error: removeError } = await supabase.storage.from("driver-documents").remove([existingDoc.file_path]);
-    if (removeError) return { status: "error", message: "Could not replace the rejected document. Try again." };
-    const { error: deleteError } = await supabase.from("driver_documents").delete().eq("user_id", userId).eq("document_type", documentType);
-    if (deleteError) return { status: "error", message: "Could not replace the rejected document. Try again." };
+  if (existingDoc && !existingDoc.rejection_reason && !existingDoc.review_note) {
+    return { status: "error", message: "This document is already waiting for review." };
   }
 
   const fileExt = file.name.split(".").pop() || "jpg";
@@ -82,11 +81,33 @@ export async function uploadDocument(_prev: DocumentState, formData: FormData): 
   const { error: uploadError } = await supabase.storage.from("driver-documents").upload(filePath, file, { contentType: file.type, upsert: false });
   if (uploadError) return { status: "error", message: "Could not upload file. Try again." };
 
-  const { error: dbError } = await supabase.from("driver_documents").insert({ user_id: userId, document_type: documentType, file_path: filePath, file_name: file.name, file_size: file.size, mime_type: file.type });
+  const documentData = {
+    file_path: filePath,
+    file_name: file.name,
+    file_size: file.size,
+    mime_type: file.type,
+    uploaded_at: new Date().toISOString(),
+    reviewed_at: null,
+    reviewed_by: null,
+    rejection_reason: null,
+    review_note: null,
+  };
+  const saveResult = existingDoc
+    ? await supabase.from("driver_documents").update(documentData).eq("id", existingDoc.id)
+    : await supabase.from("driver_documents").insert({
+        ...documentData,
+        user_id: userId,
+        document_type: documentType,
+      });
+  const dbError = saveResult.error;
   if (dbError) {
     const { error: cleanupError } = await supabase.storage.from("driver-documents").remove([filePath]);
     if (cleanupError) return { status: "error", message: "Could not save the document or clean up its uploaded file. Contact support." };
     return { status: "error", message: "Could not save document. Try again." };
+  }
+  if (existingDoc?.file_path) {
+    const { error: removeError } = await supabase.storage.from("driver-documents").remove([existingDoc.file_path]);
+    if (removeError) return { status: "error", message: "The replacement is under review, but the previous file could not be removed. Contact support." };
   }
 
   return { status: "success", message: `${getDocumentLabel(documentType)} uploaded.`, uploaded: { [documentType]: { path: filePath, name: file.name } } };
@@ -120,6 +141,7 @@ export async function uploadVehicleComplianceDocument(
   const file = formData.get("file");
   const documentDate = String(formData.get("documentDate") || "");
   const expiresOn = String(formData.get("expiresOn") || "");
+  const registrationDocumentType = formData.get("registrationDocumentType");
 
   if (
     typeof documentType !== "string"
@@ -128,6 +150,20 @@ export async function uploadVehicleComplianceDocument(
     return { status: "error", message: "Invalid vehicle document type." };
   }
   const normalizedType = documentType as VehicleDocumentType;
+  if (
+    normalizedType === "vehicle_registration"
+    && registrationDocumentType !== "green_book"
+    && registrationDocumentType !== "smart_card"
+  ) {
+    return { status: "error", errors: { registrationType: "Choose Green Book or Smart Card." } };
+  }
+  if (
+    normalizedType !== "vehicle_registration"
+    && registrationDocumentType !== null
+    && registrationDocumentType !== ""
+  ) {
+    return { status: "error", message: "Registration document type is only used for vehicle registration." };
+  }
   const isChecklistPhoto = normalizedType === "roadworthy_certificate" && typeof checklistItem === "string";
   if (
     isChecklistPhoto
@@ -177,7 +213,7 @@ export async function uploadVehicleComplianceDocument(
 
   let existingQuery = supabase
     .from("driver_documents")
-    .select("id, file_path, reviewed_at, rejection_reason, expires_on, document_date, checked_at")
+    .select("id, file_path, reviewed_at, rejection_reason, review_note, expires_on, document_date, checked_at")
     .eq("user_id", userId)
     .eq("vehicle_id", vehicleId)
     .eq("document_type", normalizedType);
@@ -188,7 +224,7 @@ export async function uploadVehicleComplianceDocument(
   if (existingError) return { status: "error", message: "Could not check the existing vehicle document." };
 
   if (existing) {
-    const isRejected = Boolean(existing.rejection_reason);
+    const isRejected = Boolean(existing.rejection_reason || existing.review_note);
     const isExpired = (existing.expires_on && existing.expires_on < today)
       || (existing.document_date && existing.document_date < earliestAllowedDate)
       || (existing.checked_at && Date.now() - new Date(existing.checked_at).getTime() > 30 * 24 * 60 * 60 * 1000);
@@ -223,6 +259,10 @@ export async function uploadVehicleComplianceDocument(
     reviewed_at: null,
     reviewed_by: null,
     rejection_reason: null,
+    review_note: null,
+    registration_document_type: normalizedType === "vehicle_registration"
+      ? registrationDocumentType
+      : null,
     document_date: normalizedType === "roadworthy_certificate" && !isChecklistPhoto ? documentDate : null,
     expires_on: normalizedType === "licence_disc" || normalizedType === "insurance" ? expiresOn : null,
     checklist_item: isChecklistPhoto ? checklistItem : null,
@@ -230,7 +270,7 @@ export async function uploadVehicleComplianceDocument(
   };
 
   const saveResult = existing
-    ? await supabase.from("driver_documents").update(documentData).eq("id", existing.id)
+    ? await supabase.from("driver_documents")    .update(documentData).eq("id", existing.id)
     : await supabase.from("driver_documents").insert({
         ...documentData,
         user_id: userId,

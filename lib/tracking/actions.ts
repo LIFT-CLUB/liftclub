@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { getDrivingDurationSeconds, GoogleMapsError, type Coordinates } from "@/lib/maps/google";
 
 export type TripLocation = {
   user_id: string;
@@ -42,6 +43,56 @@ export async function getRideLocations(rideId: string): Promise<TripLocation[]> 
 
   if (locationsError) throw new Error("Could not load shared trip locations.");
   return data ?? [];
+}
+
+export async function getRideEta(
+  rideId: string,
+  driverLocation: Coordinates,
+  pickupLocation: Coordinates,
+): Promise<{ durationSeconds?: number; message?: string }> {
+  const { userId, allowed, error } = await getActiveRideAccess(rideId);
+  if (!userId) return { message: "Sign in to view the trip ETA." };
+  if (error) return { message: "Could not verify access to this trip." };
+  if (!allowed) return { message: "The ETA is only available to trip participants." };
+
+  try {
+    return {
+      durationSeconds: await getDrivingDurationSeconds(driverLocation, pickupLocation),
+    };
+  } catch (etaError) {
+    if (etaError instanceof GoogleMapsError) return { message: etaError.message };
+    throw etaError;
+  }
+}
+
+export async function verifyBookingPickupPin(
+  bookingId: string,
+  pin: string,
+): Promise<LocationState> {
+  if (!/^[0-9]{6}$/.test(pin)) {
+    return { status: "error", message: "Enter the six-digit pickup PIN from the rider." };
+  }
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims.sub) {
+    return { status: "error", message: "Sign in to verify the pickup PIN." };
+  }
+  const { data, error } = await supabase.rpc("verify_booking_pickup_pin", {
+    target_booking_id: bookingId,
+    provided_pin: pin,
+  });
+  if (error) return { status: "error", message: "Could not verify the pickup PIN. Try again." };
+  if (data === "locked") {
+    return { status: "error", message: "Too many incorrect PINs. Wait 15 minutes before trying again." };
+  }
+  if (data === "not_found") {
+    return { status: "error", message: "This accepted booking is not available for pickup verification." };
+  }
+  if (data !== "verified") {
+    return { status: "error", message: "That pickup PIN does not match. Check with the rider and try again." };
+  }
+  return { status: "success", message: "Pickup verified. You can start the ride once all accepted riders are verified." };
 }
 
 export async function shareRideLocation(

@@ -50,7 +50,7 @@ export function nextPathForRole(role: string, value: unknown): string {
   const isDriverPath = next === "/account/driver" || next.startsWith("/account/driver/");
   const isAdminPath = next === "/admin" || next.startsWith("/admin/");
 
-  if (role === "driver") return isDriverPath ? next : "/account/driver";
+  if (role === "driver") return isDriverPath || isAdminPath ? next : "/account/driver";
   if (role === "rider" && (isDriverPath || isAdminPath)) return "/account";
   return next;
 }

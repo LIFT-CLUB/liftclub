@@ -11,6 +11,7 @@ type DocumentInfo = {
   uploaded_at: string;
   reviewed_at: string | null;
   rejection_reason: string | null;
+  review_note: string | null;
 };
 
 type Props = {
@@ -52,6 +53,7 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
             uploaded_at: new Date().toISOString(),
             reviewed_at: null,
             rejection_reason: null,
+            review_note: null,
           });
           return next;
         });
@@ -101,8 +103,8 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-medium text-slate-900">{req.label}</h3>
-                    {existingDoc && !existingDoc.reviewed_at && (
-                      <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-700">Uploaded</span>
+                    {existingDoc && !existingDoc.reviewed_at && !existingDoc.rejection_reason && !existingDoc.review_note && (
+                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Pending</span>
                     )}
                     {existingDoc?.reviewed_at && !existingDoc.rejection_reason && (
                       <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
@@ -110,7 +112,10 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
                       </span>
                     )}
                     {existingDoc?.rejection_reason && (
-                      <span className="inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Needs update</span>
+                      <span className="inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Rejected</span>
+                    )}
+                    {existingDoc?.review_note && (
+                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Replacement requested</span>
                     )}
                   </div>
                   <p className="mt-0.5 text-sm text-slate-500">{req.description}</p>
@@ -123,12 +128,17 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
                   )}
 
                   {existingDoc?.rejection_reason && (
-                    <p className="mt-2 text-sm text-red-600">Issue: {existingDoc.rejection_reason}</p>
+                    <p className="mt-2 text-sm text-red-700">Rejection reason: {existingDoc.rejection_reason}</p>
+                  )}
+                  {existingDoc?.review_note && (
+                    <p className="mt-2 text-sm text-amber-800">
+                      Please update this document: {existingDoc.review_note}
+                    </p>
                   )}
 
                   {hasError && <p className="mt-2 text-sm text-red-600">{hasError}</p>}
 
-                  {(!existingDoc || existingDoc.rejection_reason) && !isApproved && (
+                  {(!existingDoc || existingDoc.rejection_reason || existingDoc.review_note) && !isApproved && (
                     <form action={uploadAction} className="mt-4">
                       <input type="hidden" name="documentType" value={req.type} />
                       <div className="flex items-center gap-3">
@@ -149,6 +159,9 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
                         </button>
                       </div>
                       <p className="mt-1.5 text-xs text-slate-500">JPEG, PNG, WebP or PDF. Max 5MB.</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Make sure the whole document is in focus, well lit and glare-free, with all edges and text visible.
+                      </p>
                     </form>
                   )}
 
@@ -174,7 +187,7 @@ export function DocumentsSection({ documents, driverStatus }: Props) {
             </span>
           </div>
           <p className="text-sm text-slate-600">
-            {allUploaded ? "All documents uploaded. We&apos;ll review them within 24 to 48 hours." : "Upload all three documents to submit for review."}
+            {allUploaded ? "All documents uploaded. We’ll review them within 24 to 48 hours." : "Upload all three documents to submit for review."}
           </p>
         </div>
       )}

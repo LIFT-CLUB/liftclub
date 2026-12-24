@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getProfileRole } from "@/lib/auth/access";
+import { connection } from "next/server";
+import { getAppAdminStatus } from "@/lib/auth/access";
 import { getAdminDashboardStats } from "@/lib/admin/actions";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardHeader } from "@/app/account/_components/dashboard-header";
 import { SiteFooter } from "@/app/_components/site-footer";
+import { InviteUserForm } from "./_components/invite-user-form";
 
 export const metadata: Metadata = {
   title: "Admin Dashboard | LiftClub",
@@ -41,14 +43,15 @@ const dashboardLinks = [
 ];
 
 export default async function AdminDashboardPage() {
+  await connection();
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) redirect("/sign-in?next=/admin");
 
-  const { role, error } = await getProfileRole(supabase, userId);
+  const { isAdmin, error } = await getAppAdminStatus(supabase);
   if (error) throw new Error("Could not verify administrator access.");
-  if (role !== "admin") redirect("/account");
+  if (!isAdmin) redirect("/account");
 
   const stats = await getAdminDashboardStats();
 
@@ -93,6 +96,13 @@ export default async function AdminDashboardPage() {
                 </span>
               </Link>
             ))}
+          </section>
+          <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <h2 className="text-lg font-bold text-slate-900">Invite a regular user</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Invitations create standard rider accounts only. Admin access is assigned separately by an existing owner.
+            </p>
+            <InviteUserForm />
           </section>
         </div>
       </main>

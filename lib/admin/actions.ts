@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getProfileRole } from "@/lib/auth/access";
+import { getAppAdminStatus } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 
 export type AdminActionState = {
@@ -9,8 +9,14 @@ export type AdminActionState = {
   message?: string;
 };
 
-export type ReviewDecision = "approve" | "reject";
+export type ReviewDecision = "approve" | "reject" | "request_replacement";
 export type IncidentStatus = "open" | "reviewing" | "resolved";
+export type DocumentReviewEvent = {
+  decision: ReviewDecision;
+  note: string | null;
+  reviewed_by: string;
+  created_at: string;
+};
 
 export type VerificationDocument = {
   id: string;
@@ -19,6 +25,9 @@ export type VerificationDocument = {
   uploaded_at: string;
   reviewed_at: string | null;
   rejection_reason: string | null;
+  review_note: string | null;
+  registration_document_type: string | null;
+  review_history: DocumentReviewEvent[];
   signed_url: string;
 };
 
@@ -39,6 +48,9 @@ export type VehicleComplianceReview = {
   uploaded_at: string;
   reviewed_at: string | null;
   rejection_reason: string | null;
+  review_note: string | null;
+  registration_document_type: string | null;
+  review_history: DocumentReviewEvent[];
   document_date: string | null;
   expires_on: string | null;
   checklist_item: string | null;
@@ -71,9 +83,9 @@ async function getAdminClient() {
   const userId = claims?.claims.sub;
   if (!userId) throw new Error("Sign in with an administrator account.");
 
-  const { role, error } = await getProfileRole(supabase, userId);
+  const { isAdmin, error } = await getAppAdminStatus(supabase);
   if (error) throw new Error("Could not verify administrator access.");
-  if (role !== "admin") throw new Error("Administrator access is required.");
+  if (!isAdmin) throw new Error("Administrator access is required.");
   return { supabase, userId };
 }
 
@@ -124,13 +136,17 @@ export async function getDriverVerificationQueue(): Promise<DriverVerificationRe
 
   const { data: documents, error: documentsError } = await supabase
     .from("driver_documents")
-    .select("id, user_id, document_type, file_path, file_name, uploaded_at, reviewed_at, rejection_reason")
+    .select("id, user_id, document_type, file_path, file_name, uploaded_at, reviewed_at, rejection_reason, review_note")
     .in("user_id", drivers.map((driver) => driver.id))
     .order("uploaded_at", { ascending: true });
 
   if (documentsError) throw new Error("Could not load driver documents.");
 
   const reviewableDocuments = (documents ?? []).filter((document) => !document.reviewed_at || document.rejection_reason);
+  const reviewHistory = await getDocumentReviewHistory(
+    supabase,
+    reviewableDocuments.map((document) => document.id),
+  );
   const verifiedDocuments = await Promise.all(
     reviewableDocuments.map(async (document) => {
       const { data, error } = await supabase.storage
@@ -154,6 +170,9 @@ export async function getDriverVerificationQueue(): Promise<DriverVerificationRe
       uploaded_at: document.uploaded_at,
       reviewed_at: document.reviewed_at,
       rejection_reason: document.rejection_reason,
+      review_note: document.review_note,
+      registration_document_type: null,
+      review_history: reviewHistory.get(document.id) ?? [],
       signed_url: document.signed_url,
     });
     documentsByDriver.set(document.user_id, list);
@@ -165,6 +184,32 @@ export async function getDriverVerificationQueue(): Promise<DriverVerificationRe
   })).filter((driver) => driver.documents.length > 0);
 }
 
+async function getDocumentReviewHistory(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  documentIds: string[],
+): Promise<Map<string, DocumentReviewEvent[]>> {
+  if (documentIds.length === 0) return new Map();
+  const { data, error } = await supabase
+    .from("driver_document_review_events")
+    .select("document_id, decision, note, reviewed_by, created_at")
+    .in("document_id", documentIds)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error("Could not load document review history.");
+
+  const history = new Map<string, DocumentReviewEvent[]>();
+  for (const event of data ?? []) {
+    const entries = history.get(event.document_id) ?? [];
+    entries.push({
+      decision: event.decision as ReviewDecision,
+      note: event.note,
+      reviewed_by: event.reviewed_by,
+      created_at: event.created_at,
+    });
+    history.set(event.document_id, entries);
+  }
+  return history;
+}
+
 export async function reviewDriverDocument(
   documentId: string,
   decision: ReviewDecision,
@@ -173,12 +218,12 @@ export async function reviewDriverDocument(
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(documentId)) {
     return { status: "error", message: "Invalid document." };
   }
-  if (decision !== "approve" && decision !== "reject") {
+  if (decision !== "approve" && decision !== "reject" && decision !== "request_replacement") {
     return { status: "error", message: "Choose an approval decision." };
   }
   const reason = rejectionReason.trim();
-  if (decision === "reject" && !reason) {
-    return { status: "error", message: "Add a reason before rejecting a document." };
+  if (decision !== "approve" && !reason) {
+    return { status: "error", message: "Add clear feedback before rejecting or requesting a replacement." };
   }
   if (reason.length > 500) return { status: "error", message: "Use 500 characters or fewer for the reason." };
 
@@ -186,20 +231,25 @@ export async function reviewDriverDocument(
   const { error } = await supabase.rpc("review_driver_document", {
     target_document_id: documentId,
     decision,
-    rejection_reason: decision === "reject" ? reason : null,
+    rejection_reason: decision === "approve" ? null : reason,
   });
   if (error) return { status: "error", message: "Could not save this review. Refresh and try again." };
 
   revalidatePath("/admin/driver-verification");
   revalidatePath("/account/driver");
-  return { status: "success", message: `Document ${decision === "approve" ? "approved" : "rejected"}.` };
+  const message = decision === "approve"
+    ? "Document approved."
+    : decision === "reject"
+      ? "Document rejected with feedback."
+      : "Replacement requested; the driver's application remains under review.";
+  return { status: "success", message };
 }
 
 export async function getVehicleComplianceQueue(): Promise<VehicleComplianceReview[]> {
   const { supabase } = await getAdminClient();
   const { data: documents, error } = await supabase
     .from("driver_documents")
-    .select("id, user_id, vehicle_id, document_type, file_path, file_name, uploaded_at, reviewed_at, rejection_reason, document_date, expires_on, checklist_item, checked_at")
+    .select("id, user_id, vehicle_id, document_type, file_path, file_name, uploaded_at, reviewed_at, rejection_reason, review_note, registration_document_type, document_date, expires_on, checklist_item, checked_at")
     .not("vehicle_id", "is", null)
     .order("uploaded_at", { ascending: true });
 
@@ -209,6 +259,10 @@ export async function getVehicleComplianceQueue(): Promise<VehicleComplianceRevi
   );
   if (!pendingDocuments.length) return [];
 
+  const reviewHistory = await getDocumentReviewHistory(
+    supabase,
+    pendingDocuments.map((document) => document.id),
+  );
   const vehicleIds = [...new Set(pendingDocuments.map((document) => document.vehicle_id).filter(Boolean))];
   const driverIds = [...new Set(pendingDocuments.map((document) => document.user_id))];
   const [{ data: vehicles, error: vehiclesError }, { data: profiles, error: profilesError }] = await Promise.all([
@@ -243,6 +297,9 @@ export async function getVehicleComplianceQueue(): Promise<VehicleComplianceRevi
       uploaded_at: document.uploaded_at,
       reviewed_at: document.reviewed_at,
       rejection_reason: document.rejection_reason,
+      review_note: document.review_note,
+      registration_document_type: document.registration_document_type,
+      review_history: reviewHistory.get(document.id) ?? [],
       document_date: document.document_date,
       expires_on: document.expires_on,
       checklist_item: document.checklist_item,
@@ -260,12 +317,12 @@ export async function reviewVehicleComplianceDocument(
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(documentId)) {
     return { status: "error", message: "Invalid vehicle document." };
   }
-  if (decision !== "approve" && decision !== "reject") {
+  if (decision !== "approve" && decision !== "reject" && decision !== "request_replacement") {
     return { status: "error", message: "Choose an approval decision." };
   }
   const reason = rejectionReason.trim();
-  if (decision === "reject" && !reason) {
-    return { status: "error", message: "Add a reason before rejecting a document." };
+  if (decision !== "approve" && !reason) {
+    return { status: "error", message: "Add clear feedback before rejecting or requesting a replacement." };
   }
   if (reason.length > 500) return { status: "error", message: "Use 500 characters or fewer for the reason." };
 
@@ -273,13 +330,18 @@ export async function reviewVehicleComplianceDocument(
   const { error } = await supabase.rpc("review_vehicle_compliance_document", {
     target_document_id: documentId,
     decision,
-    rejection_reason: decision === "reject" ? reason : null,
+    rejection_reason: decision === "approve" ? null : reason,
   });
   if (error) return { status: "error", message: "Could not save this vehicle-document review." };
 
   revalidatePath("/admin/driver-verification");
   revalidatePath("/account/driver");
-  return { status: "success", message: `Vehicle document ${decision === "approve" ? "approved" : "rejected"}.` };
+  const message = decision === "approve"
+    ? "Vehicle document approved."
+    : decision === "reject"
+      ? "Vehicle document rejected with feedback."
+      : "Replacement requested; the driver's application remains under review.";
+  return { status: "success", message };
 }
 
 export async function getAdminIncidentReports(): Promise<AdminIncidentRecord[]> {

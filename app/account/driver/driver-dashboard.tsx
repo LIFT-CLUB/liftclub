@@ -26,6 +26,7 @@ type DocumentInfo = {
   uploaded_at: string;
   reviewed_at: string | null;
   rejection_reason: string | null;
+  review_note: string | null;
   file_path: string;
 };
 
@@ -69,6 +70,7 @@ type Props = {
   payout: Payout;
   driverInfo: DriverInfo;
   isApproved: boolean;
+  isAppAdmin: boolean;
   driverPhotoUrl: string | null;
   vehicleComplianceAvailable: boolean;
 };
@@ -83,6 +85,7 @@ export function DriverDashboard({
   payout,
   driverInfo,
   isApproved,
+  isAppAdmin,
   driverPhotoUrl,
   vehicleComplianceAvailable,
 }: Props) {
@@ -159,7 +162,7 @@ export function DriverDashboard({
 
   return (
     <>
-      <DashboardHeader role="driver" driverApproved={isApproved} />
+      <DashboardHeader role="driver" driverApproved={isApproved} isAppAdmin={isAppAdmin} />
       <div className="space-y-6">
         {!vehicleComplianceAvailable && (
           <div

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { getAppAdminStatus } from "@/lib/auth/access";
 import { DriverDashboard } from "./driver-dashboard";
 
 export const metadata: Metadata = {
@@ -36,6 +37,8 @@ async function DriverContent() {
   if (profile?.role !== "driver") {
     redirect("/account");
   }
+  const { isAdmin: isAppAdmin, error: adminError } = await getAppAdminStatus(supabase);
+  if (adminError) throw new Error("Could not verify administrator access.");
 
   const [
     { data: documents, error: documentsError },
@@ -44,13 +47,13 @@ async function DriverContent() {
     { data: driverInfo },
     { data: vehicleComplianceDocuments, error: vehicleComplianceError },
   ] = await Promise.all([
-    supabase.from("driver_documents").select("document_type, file_path, file_name, mime_type, uploaded_at, reviewed_at, rejection_reason").eq("user_id", userId),
+    supabase.from("driver_documents").select("document_type, file_path, file_name, mime_type, uploaded_at, reviewed_at, rejection_reason, review_note").eq("user_id", userId),
     supabase.from("vehicles").select("*").eq("driver_id", userId),
     supabase.from("driver_payouts").select("*").eq("driver_id", userId).maybeSingle(),
     supabase.from("driver_info").select("*").eq("driver_id", userId).maybeSingle(),
     supabase
       .from("driver_documents")
-      .select("id, vehicle_id, document_type, file_name, uploaded_at, reviewed_at, rejection_reason, document_date, expires_on, checklist_item, checked_at")
+      .select("id, vehicle_id, document_type, file_name, uploaded_at, reviewed_at, rejection_reason, review_note, registration_document_type, document_date, expires_on, checklist_item, checked_at")
       .eq("user_id", userId)
       .not("vehicle_id", "is", null),
   ]);
@@ -109,6 +112,7 @@ async function DriverContent() {
       payout={payout}
       driverInfo={driverInfo}
       isApproved={isApproved}
+      isAppAdmin={isAppAdmin}
       driverPhotoUrl={driverPhotoUrl}
       vehicleComplianceAvailable={!vehicleComplianceSchemaMissing}
     />

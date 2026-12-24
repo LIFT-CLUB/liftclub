@@ -11,6 +11,8 @@ import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon, CheckIcon, XIco
 import { LiveLocationSharing } from "@/app/account/_components/live-location-sharing";
 import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
 import { BookingConversation } from "@/app/account/_components/booking-conversation";
+import { BookingCall } from "@/app/account/_components/booking-call";
+import { PickupPinEntry } from "./pickup-pin-entry";
 import type { TrustedContact } from "@/lib/safety/actions";
 import { formatRand } from "@/lib/pricing";
 import { RiderRatingForm } from "./rider-rating-form";
@@ -261,6 +263,16 @@ export function TripDetails({
           rideId={ride.id}
           currentUserId={currentUserId}
           driverId={ride.profiles?.[0]?.id ?? currentUserId}
+          pickupLocations={acceptedRequests.flatMap((request) =>
+            request.pickup_address && request.pickup_lat !== null && request.pickup_lng !== null
+              ? [{
+                  label: request.profiles?.[0]?.full_name || "Passenger",
+                  address: request.pickup_address,
+                  latitude: request.pickup_lat,
+                  longitude: request.pickup_lng,
+                }]
+              : []
+          )}
         />
       )}
 
@@ -329,7 +341,11 @@ export function TripDetails({
             {acceptedRequests.map((request) => (
               <div key={request.id} className="space-y-3">
                 <RequestCard request={request} showStatus />
+                <PickupPinEntry bookingId={request.id} />
                 <BookingConversation bookingId={request.id} currentUserId={currentUserId} />
+                {(rideStatus === "scheduled" || rideStatus === "in_progress") && (
+                  <BookingCall bookingId={request.id} />
+                )}
               </div>
             ))}
           </div>

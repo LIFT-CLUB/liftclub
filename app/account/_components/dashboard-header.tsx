@@ -7,11 +7,13 @@ type DashboardRole = "rider" | "driver" | "admin";
 export function DashboardHeader({
   role,
   driverApproved = false,
+  isAppAdmin = false,
 }: {
   role: DashboardRole;
   driverApproved?: boolean;
+  isAppAdmin?: boolean;
 }) {
-  const primaryLinks =
+  const rolePrimaryLinks =
     role === "driver"
       ? driverApproved
         ? [
@@ -36,7 +38,11 @@ export function DashboardHeader({
             { href: "/account/safety", label: "Safety" },
           ];
 
-  const links =
+  const primaryLinks = isAppAdmin && role !== "admin"
+    ? [...rolePrimaryLinks, { href: "/admin", label: "Admin" }]
+    : rolePrimaryLinks;
+
+  const roleLinks =
     role === "driver"
       ? [
           { href: "/account/driver/rides/publish", label: "Publish a ride", show: driverApproved },
@@ -67,7 +73,13 @@ export function DashboardHeader({
             { href: "/account/change-password", label: "Change password", show: true },
           ];
 
-  const roleLabel = role === "driver" ? "Driver dashboard" : role === "admin" ? "Admin dashboard" : "Customer dashboard";
+  const links = isAppAdmin && role === "driver"
+    ? [...roleLinks, { href: "/admin", label: "Admin dashboard", show: true }]
+    : roleLinks;
+
+  const roleLabel = role === "driver"
+    ? isAppAdmin ? "Driver and admin dashboard" : "Driver dashboard"
+    : role === "admin" ? "Admin dashboard" : "Customer dashboard";
 
   return (
     <header className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/70 bg-white/70 px-4 py-3 shadow-lg shadow-slate-900/5 backdrop-blur-xl sm:flex-nowrap sm:px-5">

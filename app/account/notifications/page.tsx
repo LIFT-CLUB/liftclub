@@ -31,7 +31,7 @@ export default async function NotificationsPage() {
       <main id="main" className="flex-1 bg-canvas">
         <div className="mx-auto max-w-3xl px-5 py-14 sm:px-8 sm:py-20">
           <h1 className="mb-6 text-3xl font-bold tracking-tight text-slate-900">Notifications</h1>
-          <NotificationList notifications={notifications} role={profile.role} />
+          <NotificationList notifications={notifications} role={profile.role} userId={userId} />
         </div>
       </main>
       <SiteFooter />

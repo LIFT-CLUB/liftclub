@@ -7,6 +7,7 @@ import { submitRefundRequest, type RefundState } from "@/lib/rider/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { MapPinIcon, ClockIcon, BanknoteIcon, UserIcon, XIcon } from "@/app/_components/icons";
 import { BookingConversation } from "@/app/account/_components/booking-conversation";
+import { BookingCall } from "@/app/account/_components/booking-call";
 import { LiveLocationSharing } from "@/app/account/_components/live-location-sharing";
 import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
 import type { TrustedContact } from "@/lib/safety/actions";
@@ -17,6 +18,8 @@ type Booking = {
   id: string;
   seats_requested: number;
   pickup_address: string | null;
+  pickup_lat: number | null;
+  pickup_lng: number | null;
   dropoff_address: string | null;
   notes: string | null;
   status: string;
@@ -56,6 +59,7 @@ type RefundRequest = {
 
 type Props = {
   booking: Booking;
+  pickupCode: string | null;
   refundRequest: RefundRequest;
   contacts: TrustedContact[];
   currentUserId: string;
@@ -66,6 +70,7 @@ type Props = {
 
 export function BookingDetails({
   booking,
+  pickupCode,
   refundRequest,
   contacts,
   currentUserId,
@@ -240,6 +245,17 @@ export function BookingDetails({
             <p className="mt-1 text-slate-700">{booking.pickup_address}</p>
           </div>
         )}
+        {bookingStatus === "accepted" && pickupCode && (
+          <section className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <h2 className="text-sm font-semibold text-slate-900">Your pickup verification PIN</h2>
+            <p className="mt-1 text-sm text-slate-700">
+              Share this six-digit code with your driver when you meet. The driver must verify it before starting the trip.
+            </p>
+            <p className="mt-2 text-2xl font-bold tracking-[0.35em] text-slate-900" aria-label={`Pickup PIN ${pickupCode}`}>
+              {pickupCode}
+            </p>
+          </section>
+        )}
         {booking.dropoff_address && (
           <div className="mt-4">
             <p className="text-sm text-slate-500">Drop-off Location</p>
@@ -263,11 +279,28 @@ export function BookingDetails({
       {(ride.status === "scheduled" || ride.status === "in_progress")
         && bookingStatus === "accepted"
         && driverId && (
-        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} driverId={driverId} />
+        <LiveLocationSharing
+          rideId={ride.id}
+          currentUserId={currentUserId}
+          driverId={driverId}
+          pickupLocation={
+            booking.pickup_address && booking.pickup_lat !== null && booking.pickup_lng !== null
+              ? {
+                  address: booking.pickup_address,
+                  latitude: booking.pickup_lat,
+                  longitude: booking.pickup_lng,
+                  label: "Your pickup",
+                }
+              : undefined
+          }
+        />
       )}
 
       {(bookingStatus === "accepted" || bookingStatus === "completed") && (
         <BookingConversation bookingId={booking.id} currentUserId={currentUserId} />
+      )}
+      {bookingStatus === "accepted" && (ride.status === "scheduled" || ride.status === "in_progress") && (
+        <BookingCall bookingId={booking.id} />
       )}
 
       <TripSafetyTools

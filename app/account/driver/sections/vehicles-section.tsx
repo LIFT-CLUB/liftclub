@@ -189,6 +189,7 @@ function VehicleCompliancePanel({
           vehicleId={vehicleId}
           documentType="vehicle_registration"
           title="Vehicle registration"
+          requiresRegistrationType
           documents={documents}
           action={action}
           state={state}
@@ -279,6 +280,7 @@ function ComplianceDocumentRow({
   title,
   description,
   dateField,
+  requiresRegistrationType,
   documents,
   action,
   state,
@@ -290,6 +292,7 @@ function ComplianceDocumentRow({
   title: string;
   description?: string;
   dateField?: "documentDate" | "expiresOn";
+  requiresRegistrationType?: boolean;
   documents: VehicleComplianceDocument[];
   action: (payload: FormData) => void;
   state: VehicleComplianceState;
@@ -299,9 +302,11 @@ function ComplianceDocumentRow({
     (document) => document.document_type === documentType && document.checklist_item === (checklistItem ?? null),
   );
   const isCurrent = isCurrentDocument(existing);
-  const isWaiting = Boolean(existing?.uploaded_at && !existing.reviewed_at && !existing.rejection_reason);
+  const isWaiting = Boolean(existing?.uploaded_at && !existing.reviewed_at && !existing.rejection_reason && !existing.review_note);
   const status = existing?.rejection_reason
-    ? `Needs update: ${existing.rejection_reason}`
+    ? `Rejected: ${existing.rejection_reason}`
+    : existing?.review_note
+      ? `Clearer replacement requested: ${existing.review_note}`
     : isCurrent
       ? "Approved"
       : isWaiting
@@ -320,6 +325,11 @@ function ComplianceDocumentRow({
         </span>
       </div>
       {description && <p className="mt-1 text-xs text-slate-500">{description}</p>}
+      {existing?.registration_document_type && (
+        <p className="mt-1 text-xs text-slate-600">
+          Format: {existing.registration_document_type === "green_book" ? "Green Book" : "Smart Card"}
+        </p>
+      )}
       {existing?.file_name && <p className="mt-1 truncate text-xs text-slate-500">{existing.file_name}</p>}
       {existing?.expires_on && <p className="mt-1 text-xs text-slate-500">Expires {existing.expires_on}</p>}
       {existing?.checked_at && <p className="mt-1 text-xs text-slate-500">Checklist photo submitted {new Date(existing.checked_at).toLocaleDateString()}</p>}
@@ -327,6 +337,22 @@ function ComplianceDocumentRow({
         <form action={action} className="mt-3 space-y-2">
           <input type="hidden" name="documentType" value={documentType} />
           {checklistItem && <input type="hidden" name="checklistItem" value={checklistItem} />}
+          {requiresRegistrationType && (
+            <label className="block text-xs font-medium text-slate-600" htmlFor={`${inputId}-registration-type`}>
+              Registration certificate format
+              <select
+                id={`${inputId}-registration-type`}
+                name="registrationDocumentType"
+                defaultValue={existing?.registration_document_type ?? ""}
+                required
+                className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+              >
+                <option value="" disabled>Select a format</option>
+                <option value="green_book">Green Book (older registration certificate)</option>
+                <option value="smart_card">Smart Card (newer registration certificate)</option>
+              </select>
+            </label>
+          )}
           {dateField === "documentDate" && (
             <label className="block text-xs font-medium text-slate-600" htmlFor={`${inputId}-date`}>
               Date issued
@@ -352,6 +378,12 @@ function ComplianceDocumentRow({
                 className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
               />
             </label>
+          )}
+          <p className="text-xs text-slate-500">
+            Use a sharp, well-lit image of the whole document. Keep every edge and detail visible; avoid blur, glare, shadows and cut-off text.
+          </p>
+          {requiresRegistrationType && state.errors?.registrationType && (
+            <p className="text-xs text-red-700">{state.errors.registrationType}</p>
           )}
           <input
             id={`${inputId}-file`}

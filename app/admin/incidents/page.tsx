@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getProfileRole } from "@/lib/auth/access";
+import { connection } from "next/server";
+import { getAppAdminStatus } from "@/lib/auth/access";
 import { getAdminIncidentReports } from "@/lib/admin/actions";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardHeader } from "@/app/account/_components/dashboard-header";
@@ -14,14 +15,15 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function AdminIncidentsPage() {
+  await connection();
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) redirect("/sign-in?next=/admin/incidents");
 
-  const { role, error } = await getProfileRole(supabase, userId);
+  const { isAdmin, error } = await getAppAdminStatus(supabase);
   if (error) throw new Error("Could not verify administrator access.");
-  if (role !== "admin") redirect("/account");
+  if (!isAdmin) redirect("/account");
 
   const incidents = await getAdminIncidentReports();
   return (
