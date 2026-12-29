@@ -77,5 +77,6 @@ Migration `0033_document_level_driver_reviews.sql` adds per-document review feed
 Migration `0034_exclusive_app_admin_roles.sql` makes every app-admin profile role exclusive: admin grants promote the profile to `admin`, active admins cannot use rider or driver roles, and revoking a grant restores the prior role. Admin sign-in defaults to the admin dashboard. Apply it after migration 0033.
 Migration `0035_public_active_ride_vehicle_search.sql` grants anonymous ride search access only to the public vehicle display fields. The existing row-level-security policy still limits those results to active vehicles. Apply it after migration 0034.
 Migration `0036_track_accepted_bookings.sql` restricts live trip-location access to accepted participants and clears shared locations when a ride or booking ends. Apply it after migration 0035.
+Migration `0037_public_search_driver_profiles.sql` lets anonymous ride search display only the names of approved drivers with currently available, compliant rides. It grants access only to profile IDs and names, not private profile fields. Apply it after migration 0036.
 
 Women-only trips remain disabled pending legal review of equality-law and POPIA implications. Paystack is also not configured: no live checkout or recurring payment is available until valid provider credentials and production setup are supplied.
