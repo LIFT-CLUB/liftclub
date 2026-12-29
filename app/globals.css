@@ -6,6 +6,10 @@
     "Segoe UI", system-ui, sans-serif;
 }
 
+:root {
+  --font-inter: Inter, "Segoe UI";
+}
+
 @theme {
   --color-brand-50: #eef5ff;
   --color-brand-100: #dbe9ff;

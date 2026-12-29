@@ -67,6 +67,7 @@ function RideCard({ ride }: { ride: Ride }) {
   const [pickup, setPickup] = useState("");
   const [dropoff, setDropoff] = useState("");
   const [notes, setNotes] = useState("");
+  const [showGoogleMap, setShowGoogleMap] = useState(false);
   const departure = new Date(ride.departure_time);
   const vehicle = Array.isArray(ride.vehicles) ? ride.vehicles[0] : ride.vehicles;
   const driver = Array.isArray(ride.profiles) ? ride.profiles[0] : ride.profiles;
@@ -120,6 +121,29 @@ function RideCard({ ride }: { ride: Ride }) {
               ) : (
                 <p className="text-xs text-slate-500">New driver · no revealed ratings yet</p>
               )}
+            </div>
+          )}
+          <button
+            type="button"
+            aria-expanded={showGoogleMap}
+            onClick={() => setShowGoogleMap((visible) => !visible)}
+            className="mt-3 text-sm font-semibold text-brand-700 underline underline-offset-2"
+          >
+            {showGoogleMap ? "Hide Google Maps route" : "View route on Google Maps"}
+          </button>
+          {showGoogleMap && (
+            <div className="mt-2">
+              <p className="mb-2 text-xs text-slate-500">
+                Loading this preview shares the route addresses with Google Maps.
+              </p>
+              <iframe
+                title={`Google Maps route from ${ride.origin_address} to ${ride.destination_address}`}
+                src={`https://maps.google.com/maps?saddr=${encodeURIComponent(ride.origin_address)}&daddr=${encodeURIComponent(ride.destination_address)}&output=embed`}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+                className="h-64 w-full rounded-xl border-0"
+              />
             </div>
           )}
         </div>

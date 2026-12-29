@@ -9,6 +9,8 @@ import {
   getDrivingRouteMetrics,
   GoogleMapsError,
   resolveAddress,
+  resolvePlace,
+  suggestPlaces,
   type Coordinates,
 } from "@/lib/maps/google";
 import { createClient } from "@/lib/supabase/server";
@@ -66,6 +68,10 @@ export type RideSuggestionsState =
       locations: string[];
       routes: { origin_address: string; destination_address: string }[];
     }
+  | { status: "error"; message: string };
+
+export type RidePlaceSuggestionsState =
+  | { status: "success"; places: Awaited<ReturnType<typeof suggestPlaces>> }
   | { status: "error"; message: string };
 
 type RecurringPlanResult =
@@ -472,6 +478,48 @@ export async function getRidePricingQuote(
     };
   } catch (error) {
     if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
+    throw error;
+  }
+}
+
+export async function suggestRidePlaces(input: string): Promise<RidePlaceSuggestionsState> {
+  const query = input.trim();
+  if (query.length < 3 || query.length > 120) return { status: "success", places: [] };
+
+  try {
+    const places = await suggestPlaces(query);
+    return { status: "success", places };
+  } catch (error) {
+    if (error instanceof GoogleMapsError) {
+      return { status: "error", message: error.message };
+    }
+    throw error;
+  }
+}
+
+export async function resolveRidePlace(
+  placeId: string,
+): Promise<
+  | { status: "success"; address: string; latitude: number; longitude: number }
+  | { status: "error"; message: string }
+> {
+  const id = placeId.trim();
+  if (!id || id.length > 500) {
+    return { status: "error", message: "Choose a valid suggested place." };
+  }
+
+  try {
+    const place = await resolvePlace(id);
+    return {
+      status: "success",
+      address: place.formattedAddress,
+      latitude: place.latitude,
+      longitude: place.longitude,
+    };
+  } catch (error) {
+    if (error instanceof GoogleMapsError) {
+      return { status: "error", message: error.message };
+    }
     throw error;
   }
 }

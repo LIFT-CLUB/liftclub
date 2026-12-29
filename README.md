@@ -19,7 +19,7 @@ You need Node.js 20.9.0 or newer.
 
     In-app booking voice calls use Daily Prebuilt. Add a server-side `DAILY_API_KEY` in local and deployment settings; never expose it with a `NEXT_PUBLIC_` prefix. Calls use private, expiring rooms with video, recording, and screen sharing disabled. Users still need to grant microphone access in their browser.
 
-   For deployment, add the environment variables from `.env.example` in your hosting provider's project settings; do not commit `.env.local`. Set `NEXT_PUBLIC_SITE_URL` to the deployed app's canonical origin, or leave it blank to use the request origin. Google OAuth credentials belong in Supabase Authentication > Providers, not the app environment.
+   For deployment, add the environment variables from `.env.example` in your hosting provider's project settings; do not commit `.env.local`. Set production `NEXT_PUBLIC_SITE_URL` to `https://lftclub.co.za`; keep `http://localhost:3000` in local development. Add and verify `lftclub.co.za` in Resend, publish the DNS records Resend provides at the domain registrar, and configure Supabase Auth SMTP with a verified sender address on `lftclub.co.za`. Google OAuth credentials belong in Supabase Authentication > Providers, not the app environment.
 
    Google sign-in is free through Supabase Auth:
 
@@ -31,7 +31,7 @@ You need Node.js 20.9.0 or newer.
 
    Google OAuth sign-in does not require a Google Maps API key. Google Maps Geocoding and Routes APIs are separate services and may incur usage charges after their free credit or allowance is used.
 
-   Location entry uses a curated local list of Gauteng towns and suburbs plus locations from upcoming published rides. To confirm a full house-number and street address, sign in and choose "Find full street address"; Google Geocoding resolves it and the form displays the formatted address. The app does not call Google Places Autocomplete. Driving estimates use Google Routes and depend on the server-side Maps key.
+   Location entry uses curated Gauteng town, suburb, campus, and mall suggestions, plus Google Places Autocomplete across South Africa. Selecting a Google place confirms its full address and coordinates. Custom addresses can be confirmed with Google Geocoding. Driving estimates use Google Routes and depend on the server-side Maps key.
 
 3. Run the dev server
    npm run dev
@@ -74,5 +74,8 @@ Migration `0030_booking_voice_calls.sql` creates participant-only call sessions 
 Migration `0031_booking_pickup_verification.sql` gives each accepted booking a rider-only, six-digit pickup PIN and prevents a driver from starting until every accepted rider's code has been verified. The database limits incorrect entries to five attempts before a 15-minute lock. Apply it after migration 0030.
 Migration `0032_additive_app_admin_access.sql` adds a separate app-admin grant table without changing a person's rider or driver role. It grants app-admin access to the existing `poomeigh503@gmail.com` profile and keeps admin assignment out of the app. The admin dashboard can invite standard rider accounts; invitations require the server-only `SUPABASE_SERVICE_ROLE_KEY` and configured Supabase email delivery. Apply it after migration 0031.
 Migration `0033_document_level_driver_reviews.sql` adds per-document review feedback and audit history, supports non-rejection requests for clearer replacement uploads, accepts Green Book or Smart Card registration-certificate formats, and blocks ride requests and acceptance when driver identity or vehicle compliance is not currently approved. Apply it after migration 0032. Existing registration documents remain valid; their format is shown as unspecified until replaced with a newly typed upload.
+Migration `0034_exclusive_app_admin_roles.sql` makes every app-admin profile role exclusive: admin grants promote the profile to `admin`, active admins cannot use rider or driver roles, and revoking a grant restores the prior role. Admin sign-in defaults to the admin dashboard. Apply it after migration 0033.
+Migration `0035_public_active_ride_vehicle_search.sql` grants anonymous ride search access only to the public vehicle display fields. The existing row-level-security policy still limits those results to active vehicles. Apply it after migration 0034.
+Migration `0036_track_accepted_bookings.sql` restricts live trip-location access to accepted participants and clears shared locations when a ride or booking ends. Apply it after migration 0035.
 
 Women-only trips remain disabled pending legal review of equality-law and POPIA implications. Paystack is also not configured: no live checkout or recurring payment is available until valid provider credentials and production setup are supplied.

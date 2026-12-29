@@ -17,6 +17,7 @@ type Props = {
   driverId: string;
   pickupLocation?: PickupLocation;
   pickupLocations?: PickupLocation[];
+  autoStart?: boolean;
 };
 
 export function LiveLocationSharing({
@@ -25,9 +26,11 @@ export function LiveLocationSharing({
   driverId,
   pickupLocation,
   pickupLocations = [],
+  autoStart = false,
 }: Props) {
   const [locations, setLocations] = useState<TripLocation[]>([]);
   const [isSharing, setIsSharing] = useState(false);
+  const [locationUnavailable, setLocationUnavailable] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [eta, setEta] = useState<number | null>(null);
@@ -92,7 +95,7 @@ export function LiveLocationSharing({
       void refreshLocations();
     };
     const initialTimer = window.setTimeout(refresh, 0);
-    const timer = window.setInterval(refresh, 30000);
+    const timer = window.setInterval(refresh, 10000);
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(timer);
@@ -134,20 +137,23 @@ export function LiveLocationSharing({
     }
   }, [driverId, locations, notificationPermission, pickupLocation]);
 
-  function stopWatching() {
+  const stopWatching = useCallback(() => {
     if (watchId.current !== null) {
       navigator.geolocation.clearWatch(watchId.current);
       watchId.current = null;
     }
     setIsSharing(false);
-  }
+  }, []);
 
-  function startSharing() {
+  const startSharing = useCallback(() => {
+    if (watchId.current !== null) return;
     if (!navigator.geolocation) {
       setMessage("This browser does not support location sharing.");
+      setLocationUnavailable(true);
       return;
     }
     setMessage(null);
+    setLocationUnavailable(false);
     lastSentAt.current = 0;
     setIsSharing(true);
     watchId.current = navigator.geolocation.watchPosition(
@@ -162,25 +168,41 @@ export function LiveLocationSharing({
             position.coords.longitude,
             position.coords.accuracy
           );
-          if (result.message) setMessage(result.message);
-          if (result.status === "error") stopWatching();
+          if (result.status === "error") {
+            setLocationUnavailable(true);
+            setMessage(result.message ?? "Live location is temporarily unavailable.");
+            if (result.message?.includes("active ride")) stopWatching();
+            return;
+          }
+          setLocationUnavailable(false);
+          setMessage(null);
           await refreshLocations();
-        } catch {
-          stopWatching();
-          setMessage("Could not share your location. Try again.");
+        } catch (error) {
+          console.error("[live-location] Location update failed.", error);
+          setLocationUnavailable(true);
+          setMessage("Connection lost. Your last known location is still visible.");
         }
       },
       (error) => {
-        stopWatching();
+        setLocationUnavailable(true);
         setMessage(
           error.code === error.PERMISSION_DENIED
-            ? "Location permission was denied. You can enable it in your browser settings."
-            : "Could not get your location. Check your device settings and try again."
+            ? "Location permission is blocked. Allow location access to share live updates; your last known location remains visible."
+            : "GPS is temporarily unavailable. Your last known location remains visible while the app retries."
         );
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
     );
-  }
+  }, [refreshLocations, rideId, stopWatching]);
+
+  useEffect(() => {
+    if (!autoStart) return;
+    const timer = window.setTimeout(startSharing, 0);
+    return () => {
+      window.clearTimeout(timer);
+      stopWatching();
+    };
+  }, [autoStart, startSharing, stopWatching]);
 
   async function stopSharing() {
     if (watchId.current !== null) {
@@ -211,7 +233,22 @@ export function LiveLocationSharing({
         <div className="mt-4 rounded-xl bg-sky-50 p-4">
           <p className="text-sm font-semibold text-slate-900">Pickup: {pickupLocation.address}</p>
           {eta !== null && <p className="mt-1 text-sm text-slate-700">Google Maps driving ETA: {formatDuration(eta)}</p>}
+          {locations.find((location) => location.user_id === driverId) && (
+            <p className="mt-1 text-sm text-slate-700">
+              {formatDistance(distanceBetweenMeters(
+                locations.find((location) => location.user_id === driverId)!.latitude,
+                locations.find((location) => location.user_id === driverId)!.longitude,
+                pickupLocation.latitude,
+                pickupLocation.longitude,
+              ))} straight-line distance remaining
+            </p>
+          )}
           {etaError && <p role="status" className="mt-1 text-sm text-slate-600">{etaError}</p>}
+          {locationUnavailable && (
+            <p role="status" className="mt-2 text-sm font-semibold text-amber-800">
+              Live location temporarily unavailable. Showing the last known position.
+            </p>
+          )}
           {arrivalMessage && <p role="status" className="mt-2 text-sm font-semibold text-brand-800">{arrivalMessage}</p>}
           {notificationPermission !== "granted" && (
             <button
@@ -246,15 +283,19 @@ export function LiveLocationSharing({
       )}
       {message && <div className="mt-4"><Alert tone={message.includes("Could not") || message.includes("denied") ? "error" : "info"}>{message}</Alert></div>}
       <div className="mt-4 flex flex-wrap gap-3">
-        {isSharing ? (
+        {isSharing && !autoStart ? (
           <button type="button" onClick={stopSharing} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             Stop sharing
           </button>
-        ) : (
+        ) : !isSharing && !autoStart ? (
           <button type="button" onClick={startSharing} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
             Share my live location
           </button>
-        )}
+        ) : autoStart ? (
+          <p role="status" className="text-sm font-medium text-slate-600">
+            {isSharing ? "Automatically sharing your live location with accepted riders." : "Waiting for device location access…"}
+          </p>
+        ) : null}
       </div>
       {isLoading ? (
         <p className="mt-4 text-sm text-slate-500">Checking for shared locations...</p>
@@ -265,7 +306,8 @@ export function LiveLocationSharing({
           {locations.map((location) => {
             const isOwnLocation = location.user_id === currentUserId;
             const isDriver = location.user_id === driverId;
-            const isStale = now > 0 && now - new Date(location.updated_at).getTime() > 60000;
+            const ageMs = now > 0 ? now - new Date(location.updated_at).getTime() : 0;
+            const isStale = ageMs > 60000;
             const mapUrl = `https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`;
             const embedUrl = `https://maps.google.com/maps?q=${location.latitude},${location.longitude}&z=16&output=embed`;
             return (
@@ -276,7 +318,9 @@ export function LiveLocationSharing({
                       {isOwnLocation ? "Your location" : isDriver ? "Driver's location" : "Passenger's location"}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {isStale ? "Last location is over a minute old" : `Updated ${new Date(location.updated_at).toLocaleTimeString()}`}
+                      {isStale
+                        ? `Location temporarily unavailable · last seen ${formatDuration(Math.floor(ageMs / 1000))} ago`
+                        : `Updated ${new Date(location.updated_at).toLocaleTimeString()}`}
                     </p>
                     {location.accuracy_meters !== null && (
                       <p className="text-xs text-slate-500">Device-reported GPS accuracy: about {Math.round(location.accuracy_meters)} m</p>
@@ -351,4 +395,10 @@ function formatDuration(seconds: number) {
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;
   return remainingMinutes ? `${hours} hr ${remainingMinutes} min` : `${hours} hr`;
+}
+
+function formatDistance(meters: number) {
+  return meters < 1000
+    ? `${Math.round(meters)} m`
+    : `${(meters / 1000).toFixed(1)} km`;
 }

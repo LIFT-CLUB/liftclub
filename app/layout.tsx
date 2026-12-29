@@ -1,18 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
 import { NalaAssistant } from "./_components/nala-assistant";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "LiftClub | Daily commuter lift club in South Africa",
+  title: "Lift Club - Share the Ride. Save Together.",
   description:
-    "Share the ride, split the cost. LiftClub connects commuters with verified drivers who already drive their route.",
+    "LiftClub connects drivers who have spare seats with people going the same way.",
 };
 
 export const viewport: Viewport = {
@@ -24,7 +17,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en-ZA"
       data-scroll-behavior="smooth"
-      className={`${inter.variable} h-full scroll-smooth antialiased`}
+      className="h-full scroll-smooth antialiased"
     >
       <body className="flex min-h-full flex-col bg-canvas font-sans text-slate-900">
         {children}

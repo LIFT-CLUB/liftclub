@@ -83,6 +83,111 @@ export type ResolvedAddress = Coordinates & {
   formattedAddress: string;
 };
 
+export type PlaceSuggestion = {
+  placeId: string;
+  mainText: string;
+  secondaryText: string;
+  text: string;
+};
+
+function isInSouthAfrica(components: unknown) {
+  return Array.isArray(components) && components.some((component) =>
+    component &&
+    typeof component === "object" &&
+    Array.isArray((component as { types?: unknown }).types) &&
+    (component as { types: unknown[] }).types.includes("country") &&
+    (component as { shortText?: unknown }).shortText === "ZA",
+  );
+}
+
+export async function suggestPlaces(input: string): Promise<PlaceSuggestion[]> {
+  const result = await fetchJson(new URL("https://places.googleapis.com/v1/places:autocomplete"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": getApiKey(),
+      "X-Goog-FieldMask":
+        "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat.mainText.text,suggestions.placePrediction.structuredFormat.secondaryText.text",
+    },
+    body: JSON.stringify({
+      input,
+      includedRegionCodes: ["za"],
+    }),
+  });
+  if (!result || typeof result !== "object") {
+    throw new GoogleMapsError("Google Maps returned unreadable place suggestions.");
+  }
+
+  const suggestions = (result as {
+    suggestions?: {
+      placePrediction?: {
+        placeId?: unknown;
+        text?: { text?: unknown };
+        structuredFormat?: {
+          mainText?: { text?: unknown };
+          secondaryText?: { text?: unknown };
+        };
+      };
+    }[];
+  }).suggestions;
+  if (!Array.isArray(suggestions)) return [];
+
+  return suggestions.flatMap(({ placePrediction }) => {
+    const placeId = placePrediction?.placeId;
+    const text = placePrediction?.text?.text;
+    const mainText = placePrediction?.structuredFormat?.mainText?.text;
+    const secondaryText = placePrediction?.structuredFormat?.secondaryText?.text;
+    if (
+      typeof placeId !== "string" ||
+      typeof text !== "string" ||
+      typeof mainText !== "string"
+    ) {
+      return [];
+    }
+    return [{
+      placeId,
+      mainText,
+      secondaryText: typeof secondaryText === "string" ? secondaryText : "",
+      text,
+    }];
+  });
+}
+
+export async function resolvePlace(placeId: string): Promise<ResolvedAddress> {
+  const url = new URL(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`);
+  const result = await fetchJson(url, {
+    headers: {
+      "X-Goog-Api-Key": getApiKey(),
+      "X-Goog-FieldMask": "formattedAddress,location,addressComponents",
+    },
+  });
+  if (!result || typeof result !== "object") {
+    throw new GoogleMapsError("Google Maps returned an unreadable place.");
+  }
+
+  const place = result as {
+    formattedAddress?: unknown;
+    location?: { latitude?: unknown; longitude?: unknown };
+    addressComponents?: unknown;
+  };
+  const formattedAddress = place.formattedAddress;
+  const latitude = place.location?.latitude;
+  const longitude = place.location?.longitude;
+  if (
+    typeof formattedAddress !== "string" ||
+    !formattedAddress.trim() ||
+    typeof latitude !== "number" ||
+    typeof longitude !== "number" ||
+    !isCoordinates({ latitude, longitude })
+  ) {
+    throw new GoogleMapsError("Google Maps could not confirm a complete address for that place.");
+  }
+  if (!isInSouthAfrica(place.addressComponents)) {
+    throw new GoogleMapsError("Choose a pickup or destination in South Africa.");
+  }
+  return { formattedAddress, latitude, longitude };
+}
+
 export async function resolveAddress(address: string): Promise<ResolvedAddress> {
   const searchAddress = /\bsouth africa\b/i.test(address)
     ? address
@@ -95,14 +200,20 @@ export async function resolveAddress(address: string): Promise<ResolvedAddress> 
   const result = await fetchJson(url, {
     headers: {
       "X-Goog-Api-Key": getApiKey(),
-      "X-Goog-FieldMask": "results.location,results.formattedAddress",
+      "X-Goog-FieldMask": "results.location,results.formattedAddress,results.addressComponents",
     },
   });
   if (!result || typeof result !== "object") {
     throw new GoogleMapsError("Google Maps returned an unreadable geocoding response.");
   }
 
-  const response = result as { results?: { location?: unknown; formattedAddress?: unknown }[] };
+  const response = result as {
+    results?: {
+      location?: unknown;
+      formattedAddress?: unknown;
+      addressComponents?: unknown;
+    }[];
+  };
   if (!Array.isArray(response.results) || response.results.length === 0) {
     throw new GoogleMapsError(
       "We couldn't find that South African address. Try a more specific street address or landmark.",
@@ -120,6 +231,9 @@ export async function resolveAddress(address: string): Promise<ResolvedAddress> 
     !formattedAddress.trim()
   ) {
     throw new GoogleMapsError("Google Maps could not confirm a complete street address for that location.");
+  }
+  if (!isInSouthAfrica(response.results[0]?.addressComponents)) {
+    throw new GoogleMapsError("Choose a pickup or destination in South Africa.");
   }
   const geocoded = location as { latitude: number; longitude: number };
   const coordinates = {

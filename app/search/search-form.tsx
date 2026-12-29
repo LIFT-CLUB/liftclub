@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRightIcon, CalendarIcon, SearchIcon } from "@/app/_components/icons";
+import { RealMap, type MapPoint } from "@/app/_components/real-map";
 import { LocationCombobox } from "@/app/_components/location-combobox";
 import type { RideSuggestionsState } from "@/lib/rides/actions";
 
@@ -18,6 +19,8 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
   const [date, setDate] = useState(defaultValues.date);
   const [time, setTime] = useState(defaultValues.time);
   const [seats, setSeats] = useState(defaultValues.seats);
+  const [pinTarget, setPinTarget] = useState<"origin" | "destination" | null>(null);
+  const [pinMessage, setPinMessage] = useState<string | null>(null);
   const dateParts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Johannesburg",
     year: "numeric",
@@ -27,6 +30,7 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
   const today = `${dateParts.find((part) => part.type === "year")?.value}-${dateParts.find((part) => part.type === "month")?.value}-${dateParts.find((part) => part.type === "day")?.value}`;
   const locations = suggestions.status === "success" ? suggestions.locations : [];
   const routes = suggestions.status === "success" ? suggestions.routes : [];
+  const canPickOnMap = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -37,6 +41,34 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
     if (time) params.set("time", time);
     if (seats) params.set("seats", seats);
     router.push(`/search?${params.toString()}`);
+  }
+
+  async function handleMapPin(point: MapPoint) {
+    if (!pinTarget || typeof google === "undefined") return;
+    try {
+      const { results } = await new google.maps.Geocoder().geocode({
+        location: { lat: point.latitude, lng: point.longitude },
+      });
+      const result = results[0];
+      if (!result) {
+        setPinMessage("Google Maps could not find a street address at that pin.");
+        return;
+      }
+      const isSouthAfricanAddress = result.address_components.some(
+        (component) => component.types.includes("country") && component.short_name === "ZA",
+      );
+      if (!isSouthAfricanAddress) {
+        setPinMessage("Choose a pickup or destination in South Africa.");
+        return;
+      }
+      if (pinTarget === "origin") setOrigin(result.formatted_address);
+      else setDestination(result.formatted_address);
+      setPinMessage(`${pinTarget === "origin" ? "Pickup" : "Destination"} set from the map.`);
+      setPinTarget(null);
+    } catch (error) {
+      console.error("[search-form] Google Maps reverse geocoding failed.", error);
+      setPinMessage("Could not resolve that map pin. Search for an address instead.");
+    }
   }
 
   return (
@@ -77,6 +109,53 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
           placeholder="Search a suburb, landmark, or address"
           accent="green"
         />
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!canPickOnMap}
+            onClick={() => {
+              setPinTarget("origin");
+              setPinMessage(null);
+            }}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Pick pickup on Google Maps
+          </button>
+          <button
+            type="button"
+            disabled={!canPickOnMap}
+            onClick={() => {
+              setPinTarget("destination");
+              setPinMessage(null);
+            }}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Pick destination on Google Maps
+          </button>
+        </div>
+        {!canPickOnMap && (
+          <p className="text-xs text-amber-800">
+            Map pin selection needs a browser-restricted Google Maps key. Address search still works.
+          </p>
+        )}
+        {pinTarget && (
+          <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-slate-700">
+                Click the map to set your {pinTarget === "origin" ? "pickup" : "destination"}.
+              </p>
+              <button
+                type="button"
+                onClick={() => setPinTarget(null)}
+                className="text-xs font-semibold text-brand-700 underline underline-offset-2"
+              >
+                Close map
+              </button>
+            </div>
+            <RealMap onPin={handleMapPin} className="h-72 w-full rounded-xl" />
+          </div>
+        )}
+        {pinMessage && <p role="status" className="text-sm text-slate-600">{pinMessage}</p>}
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="sm:col-span-1">
             <label htmlFor="date" className="block text-sm font-medium text-slate-700">Travel Date</label>

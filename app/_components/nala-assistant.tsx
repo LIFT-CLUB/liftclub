@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { SparkIcon } from "./icons";
 
 type Message = {
@@ -19,6 +20,7 @@ const startingMessages: Message[] = [
 ];
 
 export function NalaAssistant() {
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>(startingMessages);
@@ -94,6 +96,8 @@ export function NalaAssistant() {
     event.preventDefault();
     void sendMessage();
   }
+
+  if (pathname === "/") return null;
 
   return (
     <div className="fixed bottom-4 right-4 z-[70] sm:bottom-6 sm:right-6">
