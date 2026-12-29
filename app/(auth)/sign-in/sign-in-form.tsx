@@ -7,7 +7,6 @@ import { useFormStatus } from "react-dom";
 import {
   requestEmailOtp,
   signIn,
-  signInWithGoogle,
   verifyEmailOtp,
   type FormState,
 } from "@/lib/auth/actions";
@@ -23,19 +22,6 @@ export function SignInForm() {
       ) : (
         <EmailCodeSignIn onUsePassword={() => setMethod("password")} />
       )}
-      <div className="relative py-1 text-center text-xs text-slate-400">
-        <span className="bg-white px-2">or</span>
-        <span aria-hidden="true" className="absolute inset-x-0 top-1/2 -z-10 border-t border-slate-200" />
-      </div>
-      <form action={signInWithGoogle}>
-        <button
-          type="submit"
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-        >
-          <span aria-hidden="true" className="text-base font-bold text-brand-600">G</span>
-          Continue with Google
-        </button>
-      </form>
     </div>
   );
 }
@@ -201,13 +187,6 @@ function NextInput() {
 
 function LinkError() {
   const error = useSearchParams().get("error");
-  if (error === "google") {
-    return (
-      <Alert>
-        Google sign-in isn&apos;t available right now. Check that the Google provider is enabled in Supabase Auth.
-      </Alert>
-    );
-  }
   if (error !== "link") return null;
   return (
     <Alert>
