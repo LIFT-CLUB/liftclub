@@ -74,6 +74,7 @@ type Request = {
   riderRating: { rating: number; tags: string[]; review: string | null } | null;
   driverRating: { rating: number; tags: string[]; review: string | null } | null;
   riderRatingSummary: { average: number; count: number };
+  paymentStatus: "pending" | "paid" | "failed" | "abandoned" | "refunded" | "cash_pending" | "cash_paid" | null;
 };
 
 type Props = {
@@ -145,6 +146,32 @@ export function TripDetails({
       setLocalRequests((prev) =>
         prev.map((r) => (r.status === "accepted" ? { ...r, status: "completed" } : r))
       );
+    }
+  }
+
+  async function handleConfirmCash(requestId: string) {
+    try {
+      const response = await fetch("/api/payments/cash/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId: requestId }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error || "Could not confirm the cash payment.");
+      }
+      setLocalRequests((prev) =>
+        prev.map((request) =>
+          request.id === requestId ? { ...request, paymentStatus: "cash_paid" } : request
+        )
+      );
+      setActionState({ status: "success", message: "Cash payment confirmed." });
+      router.refresh();
+    } catch (error) {
+      setActionState({
+        status: "error",
+        message: error instanceof Error ? error.message : "Could not confirm the cash payment.",
+      });
     }
   }
 
@@ -340,7 +367,11 @@ export function TripDetails({
             <p className="text-sm font-medium text-emerald-700">Accepted ({acceptedRequests.length})</p>
             {acceptedRequests.map((request) => (
               <div key={request.id} className="space-y-3">
-                <RequestCard request={request} showStatus />
+                <RequestCard
+                  request={request}
+                  showStatus
+                  onConfirmCash={handleConfirmCash}
+                />
                 <PickupPinEntry bookingId={request.id} />
                 <BookingConversation bookingId={request.id} currentUserId={currentUserId} />
                 {(rideStatus === "scheduled" || rideStatus === "in_progress") && (
@@ -365,7 +396,11 @@ export function TripDetails({
             <p className="text-sm font-medium text-slate-700">Completed bookings ({completedRequests.length})</p>
             {completedRequests.map((request) => (
               <article key={request.id} className="space-y-3 rounded-xl border border-slate-200 p-4">
-                <RequestCard request={request} showStatus />
+                <RequestCard
+                  request={request}
+                  showStatus
+                  onConfirmCash={handleConfirmCash}
+                />
                 {request.riderRatingSummary.count > 0 && (
                   <p className="text-sm text-slate-600">
                     Passenger score: <strong>{request.riderRatingSummary.average.toFixed(1)}/5</strong>
@@ -398,10 +433,11 @@ type RequestCardProps = {
   request: Request;
   onAccept?: (id: string) => void;
   onReject?: (id: string) => void;
+  onConfirmCash?: (id: string) => void;
   showStatus?: boolean;
 };
 
-function RequestCard({ request, onAccept, onReject, showStatus }: RequestCardProps) {
+function RequestCard({ request, onAccept, onReject, onConfirmCash, showStatus }: RequestCardProps) {
   return (
     <div className="flex items-start justify-between gap-4 rounded-xl border border-slate-200 p-4">
       <div className="flex items-start gap-3">
@@ -433,12 +469,29 @@ function RequestCard({ request, onAccept, onReject, showStatus }: RequestCardPro
           Review series
         </Link>
       ) : showStatus ? (
-        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${
-          request.status === "accepted" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"
-        }`}>
-          {request.status === "accepted" && <CheckIcon className="size-3" />}
-          {request.status}
-        </span>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${
+            request.status === "accepted" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"
+          }`}>
+            {request.status === "accepted" && <CheckIcon className="size-3" />}
+            {request.status}
+          </span>
+          {request.paymentStatus === "cash_pending" && (
+            <button
+              type="button"
+              onClick={() => onConfirmCash?.(request.id)}
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+            >
+              Confirm cash received
+            </button>
+          )}
+          {request.paymentStatus === "cash_paid" && (
+            <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-700">Cash received</span>
+          )}
+          {request.paymentStatus === "paid" && (
+            <span className="rounded-full bg-brand-100 px-2 py-1 text-xs font-semibold text-brand-700">Paid online</span>
+          )}
+        </div>
       ) : (
         <div className="flex gap-2">
           <button

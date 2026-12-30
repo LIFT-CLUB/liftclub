@@ -13,6 +13,7 @@ import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
 import type { TrustedContact } from "@/lib/safety/actions";
 import { formatRand } from "@/lib/pricing";
 import { RatingForm } from "./rating-form";
+import { PaystackPaymentButton } from "./paystack-payment-button";
 
 type Booking = {
   id: string;
@@ -66,6 +67,7 @@ type Props = {
   existingRating: { rating: number; tags: string[]; review: string | null } | null;
   ratingRevealed: boolean;
   driverRating: { rating: number; tags: string[]; review: string | null } | null;
+  paymentStatus: "pending" | "paid" | "failed" | "abandoned" | "refunded" | "cash_pending" | "cash_paid" | null;
 };
 
 export function BookingDetails({
@@ -77,6 +79,7 @@ export function BookingDetails({
   existingRating,
   ratingRevealed,
   driverRating,
+  paymentStatus,
 }: Props) {
   const ride = booking.rides?.[0];
 
@@ -203,6 +206,22 @@ export function BookingDetails({
               </p>
             </div>
           </div>
+
+          {bookingStatus === "accepted" && ride.status === "scheduled" && (
+            <div className="mt-5 flex flex-col items-start gap-2 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Ride payment</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Secure checkout is processed by Paystack.
+                </p>
+              </div>
+              <PaystackPaymentButton
+                bookingId={booking.id}
+                amountLabel={formatRand(ride.price_per_seat_cents * booking.seats_requested)}
+                paymentStatus={paymentStatus}
+              />
+            </div>
+          )}
 
           <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-3">
             <UserIcon className="size-5 text-slate-500" />

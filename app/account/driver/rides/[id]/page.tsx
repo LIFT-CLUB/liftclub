@@ -62,6 +62,21 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
 
   const completedRequests = (requests ?? []).filter((request) => request.status === "completed");
   const completedRequestIds = completedRequests.map((request) => request.id);
+  const bookingIds = (requests ?? []).map((request) => request.id);
+  const paymentStatuses = new Map<string, "pending" | "paid" | "failed" | "abandoned" | "refunded" | "cash_pending" | "cash_paid">();
+  if (bookingIds.length > 0) {
+    const { data: payments, error: paymentsError } = await supabase
+      .from("payment_transactions")
+      .select("booking_id, status")
+      .in("booking_id", bookingIds)
+      .order("created_at", { ascending: false });
+    if (paymentsError) throw new Error("Could not load booking payment statuses.");
+    for (const payment of payments ?? []) {
+      if (!paymentStatuses.has(payment.booking_id)) {
+        paymentStatuses.set(payment.booking_id, payment.status as typeof paymentStatuses extends Map<string, infer T> ? T : never);
+      }
+    }
+  }
   let riderRatings: Array<{ booking_id: string; rating: number; tags: string[]; review: string | null }> = [];
   let driverRatings: Array<{ booking_id: string; rating: number; tags: string[]; review: string | null }> = [];
   const ratingReveals = new Map<string, boolean>();
@@ -106,6 +121,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
 
   const requestsWithRatings = (requests ?? []).map((request) => ({
     ...request,
+    paymentStatus: paymentStatuses.get(request.id) ?? null,
     ratingRevealed: ratingReveals.get(request.id) ?? false,
     riderRating: riderRatings.find((rating) => rating.booking_id === request.id) ?? null,
     driverRating: driverRatings.find((rating) => rating.booking_id === request.id) ?? null,

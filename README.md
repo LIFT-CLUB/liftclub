@@ -19,6 +19,8 @@ You need Node.js 20.9.0 or newer.
 
     In-app booking voice calls use Daily Prebuilt. Add a server-side `DAILY_API_KEY` in local and deployment settings; never expose it with a `NEXT_PUBLIC_` prefix. Calls use private, expiring rooms with video, recording, and screen sharing disabled. Users still need to grant microphone access in their browser.
 
+    Paystack checkout requires server-side `PAYSTACK_SECRET_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, plus `NEXT_PUBLIC_SITE_URL`. Run migration `0038_paystack_payments.sql`, configure the Paystack webhook URL as `https://lftclub.co.za/api/payments/webhook`, and use a ZAR-enabled Paystack account for `ZAR` transactions. Never expose the secret key or put it in a `NEXT_PUBLIC_` variable.
+
    For deployment, add the environment variables from `.env.example` in your hosting provider's project settings; do not commit `.env.local`. Set production `NEXT_PUBLIC_SITE_URL` to `https://lftclub.co.za`; keep `http://localhost:3000` in local development. Add and verify `lftclub.co.za` in Resend, publish the DNS records Resend provides at the domain registrar, and configure Supabase Auth SMTP with a verified sender address on `lftclub.co.za`. Google OAuth credentials belong in Supabase Authentication > Providers, not the app environment.
 
    Google sign-in is free through Supabase Auth:

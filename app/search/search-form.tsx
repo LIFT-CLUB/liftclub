@@ -135,7 +135,6 @@ export function SearchForm({ defaultValues, suggestions }: Props) {
         </div>
         {!canPickOnMap && (
           <p className="text-xs text-amber-800">
-            Map pin selection needs a browser-restricted Google Maps key. Address search still works.
           </p>
         )}
         {pinTarget && (

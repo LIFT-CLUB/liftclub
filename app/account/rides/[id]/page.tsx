@@ -61,6 +61,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
     { data: existingRating, error: existingRatingError },
     { data: ratingRevealed, error: ratingRevealError },
     { data: driverRating, error: driverRatingError },
+    { data: payment, error: paymentError },
   ] = await Promise.all([
     supabase
       .from("refund_requests")
@@ -71,10 +72,17 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
     supabase.from("driver_ratings").select("rating, tags, review").eq("booking_id", id).maybeSingle(),
     supabase.rpc("is_ride_rating_revealed", { booking_uuid: id }),
     supabase.from("rider_ratings").select("rating, tags, review").eq("booking_id", id).maybeSingle(),
+    supabase
+      .from("payment_transactions")
+      .select("status")
+      .eq("booking_id", id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
   if (contactsError) throw new Error("Could not load trusted contacts.");
-  if (existingRatingError || ratingRevealError || driverRatingError) {
-    throw new Error("Could not load trip ratings.");
+  if (existingRatingError || ratingRevealError || driverRatingError || paymentError) {
+    throw new Error("Could not load trip ratings or payment status.");
   }
 
   return (
@@ -91,6 +99,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
             existingRating={existingRating}
             ratingRevealed={Boolean(ratingRevealed)}
             driverRating={driverRating}
+            paymentStatus={payment?.status as "pending" | "paid" | "failed" | "abandoned" | "refunded" | "cash_pending" | "cash_paid" | null}
           />
         </div>
       </main>

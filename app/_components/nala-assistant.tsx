@@ -12,6 +12,15 @@ type Message = {
   question?: string;
 };
 
+function containsSensitiveDetails(question: string) {
+  return [
+    /\b(password|otp|one-time code|verification code|pin)\b/i,
+    /\b(card number|cvv|expiry date|bank account|account number|payment details)\b/i,
+    /\b(id number|identity number|passport number|south african id)\b/i,
+    /\b(live location|my coordinates|my gps|gps location)\b/i,
+  ].some((pattern) => pattern.test(question));
+}
+
 const startingMessages: Message[] = [
   {
     role: "nala",
@@ -25,6 +34,7 @@ export function NalaAssistant() {
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>(startingMessages);
   const [isThinking, setIsThinking] = useState(false);
+  const [privacyError, setPrivacyError] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,6 +45,11 @@ export function NalaAssistant() {
   async function sendMessage(retryQuestion?: string) {
     const question = retryQuestion ?? draft.trim();
     if (!question || isThinking) return;
+    if (containsSensitiveDetails(question)) {
+      setPrivacyError("Please remove passwords, payment details, ID numbers, PINs, or live-location details.");
+      return;
+    }
+    setPrivacyError("");
     if (!retryQuestion) {
       setMessages((current) => [...current, { role: "user", text: question }]);
     }
@@ -164,6 +179,11 @@ export function NalaAssistant() {
             )}
           </div>
 
+          {privacyError && (
+            <p role="alert" className="border-t border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700">
+              {privacyError}
+            </p>
+          )}
           <form onSubmit={handleSubmit} className="flex gap-2 border-t border-slate-200 p-3">
             <label htmlFor="nala-message" className="sr-only">Ask Nala</label>
             <input

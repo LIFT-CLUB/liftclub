@@ -71,6 +71,14 @@ export async function POST(request: Request) {
   if (!question || question.length > MAX_QUESTION_LENGTH) {
     return jsonError("Your question must be between 1 and 500 characters.", 400);
   }
+  if (
+    /\b(password|otp|one-time code|verification code|pin)\b/i.test(question)
+    || /\b(card number|cvv|expiry date|bank account|account number|payment details)\b/i.test(question)
+    || /\b(id number|identity number|passport number|south african id)\b/i.test(question)
+    || /\b(live location|my coordinates|my gps|gps location)\b/i.test(question)
+  ) {
+    return jsonError("Remove sensitive details such as passwords, payment details, ID numbers, PINs, or live location before asking Nala.", 400);
+  }
 
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();

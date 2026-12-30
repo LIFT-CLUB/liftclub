@@ -176,11 +176,6 @@ export function RealMap({
           allowFullScreen
         />
       )}
-      {onPin && !apiKey && (
-        <p role="status" className="mt-2 text-xs text-amber-800">
-          Map pin selection needs a browser-restricted Google Maps key. You can still search for an address above.
-        </p>
-      )}
       {mapError && (
         <p role="status" className="mt-2 text-xs text-amber-800">{mapError}</p>
       )}
