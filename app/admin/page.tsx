@@ -17,6 +17,14 @@ export const instant = false;
 
 const dashboardLinks = [
   {
+    href: "/admin/users",
+    title: "User Management",
+    description: "View all registered accounts and assign roles.",
+    stat: "totalUsers" as const,
+    statLabel: "users",
+    tone: "text-slate-700 bg-slate-100",
+  },
+  {
     href: "/admin/driver-verification",
     title: "Driver verification",
     description: "Review driver documents and approve eligible drivers.",
@@ -72,12 +80,14 @@ export default async function AdminDashboardPage() {
             </p>
           </div>
 
-          <section aria-label="Platform overview" className="mb-8 grid gap-4 sm:grid-cols-2">
+          <section aria-label="Platform overview" className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Registered accounts" value={stats.totalUsers} />
             <StatCard label="Drivers awaiting review" value={stats.pendingDrivers} />
+            <StatCard label="Open incidents" value={stats.openIncidents} />
+            <StatCard label="Unread notifications" value={stats.unreadNotifications} />
           </section>
 
-          <section aria-label="Administration work queues" className="grid gap-4 md:grid-cols-3">
+          <section aria-label="Administration work queues" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {dashboardLinks.map((item) => (
               <Link
                 key={item.href}

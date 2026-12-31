@@ -325,19 +325,47 @@ export async function requestPasswordReset(_prev: FormState, formData: FormData)
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${await siteOrigin()}/auth/confirm?next=/reset-password`,
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false },
   });
   if (error) {
     logAuthFailure("requestPasswordReset", error);
     return {
       status: "error",
-      message: authErrorMessage(error.code, "We couldn't send a reset link right now. Please try again shortly."),
+      message: authErrorMessage(error.code, "We couldn't send a reset code right now. Please try again shortly."),
       values: { email },
     };
   }
 
   return { status: "sent", email };
+}
+
+export async function verifyPasswordResetOtp(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = text(formData, "email").toLowerCase();
+  const code = text(formData, "code");
+  const values = { email };
+  const errors: FormState["errors"] = {};
+
+  if (!EMAIL_PATTERN.test(email)) errors.email = "Enter a valid email address.";
+  if (!/^\d{6}$/.test(code)) errors.code = "Enter the 6-digit code from your email.";
+  if (Object.keys(errors).length) return { status: "error", errors, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: "email" });
+  if (error) {
+    logAuthFailure("verifyPasswordResetOtp", error);
+    return {
+      status: "error",
+      message: authErrorMessage(error.code, "We couldn't verify that code. Request a new one and try again."),
+      values,
+    };
+  }
+  if (!data.session) {
+    return { status: "error", message: "We couldn't verify your identity. Please try again.", values };
+  }
+
+  redirect("/reset-password");
 }
 
 export async function updatePassword(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -386,6 +414,17 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
   });
   if (verifyError) {
     return { status: "error", errors: { currentPassword: "That current password is incorrect." } };
+  }
+
+  const { error: samePasswordError } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+  if (!samePasswordError) {
+    return {
+      status: "error",
+      errors: { password: "Choose a different password from the one you are currently using." },
+    };
   }
 
   const { error: updateError } = await supabase.auth.updateUser({ password });

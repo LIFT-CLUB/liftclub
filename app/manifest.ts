@@ -15,11 +15,13 @@ export default function manifest(): MetadataRoute.Manifest {
         src: "/liftclub-icon-192.png",
         sizes: "192x192",
         type: "image/png",
+        purpose: "any",
       },
       {
         src: "/liftclub-mark.png",
         sizes: "512x512",
         type: "image/png",
+        purpose: "any",
       },
     ],
   };

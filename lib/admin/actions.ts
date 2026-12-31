@@ -1,6 +1,6 @@
 "use server";
-
 import { revalidatePath } from "next/cache";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { getAppAdminStatus } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 
@@ -75,6 +75,16 @@ export type AdminDashboardStats = {
   pendingDrivers: number;
   openIncidents: number;
   unreadNotifications: number;
+};
+
+export type UserRecord = {
+  id: string;
+  email: string;
+  full_name: string | null;
+  role: string;
+  driver_status: string | null;
+  created_at: string;
+  last_sign_in_at: string | null;
 };
 
 async function getAdminClient() {
@@ -394,4 +404,83 @@ export async function updateIncidentStatus(
   revalidatePath("/admin/incidents");
   revalidatePath("/account/notifications");
   return { status: "success", message: "Report status updated." };
+}
+
+export async function getAllUsers(): Promise<UserRecord[]> {
+  const { supabase } = await getAdminClient();
+
+  const { data: profiles, error: profilesError } = await supabase
+    .from("profiles")
+    .select("id, full_name, role, driver_status, created_at")
+    .order("created_at", { ascending: false });
+
+  if (profilesError) throw new Error("Could not load user profiles.");
+
+  const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!projectUrl || !serviceRoleKey) {
+    return (profiles ?? []).map((profile) => ({
+      id: profile.id,
+      email: "",
+      full_name: profile.full_name,
+      role: profile.role,
+      driver_status: profile.driver_status,
+      created_at: profile.created_at,
+      last_sign_in_at: null,
+    }));
+  }
+
+  const adminClient = createSupabaseClient(projectUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data: authUsers, error: authError } = await adminClient.auth.admin.listUsers();
+
+  if (authError) throw new Error("Could not load user authentication data.");
+
+  const emailById = new Map((authUsers.users ?? []).map((u) => [u.id, u.email ?? ""]));
+  const lastSignInById = new Map((authUsers.users ?? []).map((u) => [u.id, u.last_sign_in_at ?? null]));
+
+  return (profiles ?? []).map((profile) => ({
+    id: profile.id,
+    email: emailById.get(profile.id) ?? "",
+    full_name: profile.full_name,
+    role: profile.role,
+    driver_status: profile.driver_status,
+    created_at: profile.created_at,
+    last_sign_in_at: lastSignInById.get(profile.id) ?? null,
+  }));
+}
+
+export async function updateUserRole(
+  userId: string,
+  newRole: "rider" | "driver" | "admin"
+): Promise<AdminActionState> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+    return { status: "error", message: "Invalid user." };
+  }
+  if (!["rider", "driver", "admin"].includes(newRole)) {
+    return { status: "error", message: "Choose a valid role." };
+  }
+
+  const { supabase, userId: adminId } = await getAdminClient();
+
+  // Prevent self-demotion
+  if (userId === adminId && newRole !== "admin") {
+    return { status: "error", message: "You cannot remove your own admin role." };
+  }
+
+  const { error } = await supabase.rpc("admin_set_user_role", {
+    target_user_id: userId,
+    new_role: newRole,
+  });
+
+  if (error) {
+    console.error("[admin.updateUserRole]", error);
+    return { status: "error", message: "Could not update the user role. The database function may not exist." };
+  }
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/users");
+  revalidatePath("/account");
+  return { status: "success", message: `User role updated to ${newRole}.` };
 }
