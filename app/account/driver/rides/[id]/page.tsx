@@ -5,6 +5,7 @@ import { getProfileRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import {
   GoogleMapsError,
+  isGoogleMapsDemoMode,
   optimizeRideStops,
   type Coordinates,
   type RideStop,
@@ -52,14 +53,86 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const { data: requests, error: requestsError } = await supabase
     .from("ride_requests")
     .select(
-      `id, seats_requested, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, notes, status, created_at,
+      `id, rider_id, recurring_series_id, seats_requested, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, notes, status, created_at,
        profiles!rider_id(id, full_name)`
     )
     .eq("ride_id", id)
     .order("created_at", { ascending: false });
   if (requestsError) throw new Error("Could not load ride requests.");
 
+  const completedRequests = (requests ?? []).filter((request) => request.status === "completed");
+  const completedRequestIds = completedRequests.map((request) => request.id);
+  const bookingIds = (requests ?? []).map((request) => request.id);
+  const paymentStatuses = new Map<string, "pending" | "paid" | "failed" | "abandoned" | "refunded" | "cash_pending" | "cash_paid">();
+  if (bookingIds.length > 0) {
+    const { data: payments, error: paymentsError } = await supabase
+      .from("payment_transactions")
+      .select("booking_id, status")
+      .in("booking_id", bookingIds)
+      .order("created_at", { ascending: false });
+    if (paymentsError) throw new Error("Could not load booking payment statuses.");
+    for (const payment of payments ?? []) {
+      if (!paymentStatuses.has(payment.booking_id)) {
+        paymentStatuses.set(payment.booking_id, payment.status as typeof paymentStatuses extends Map<string, infer T> ? T : never);
+      }
+    }
+  }
+  let riderRatings: Array<{ booking_id: string; rating: number; tags: string[]; review: string | null }> = [];
+  let driverRatings: Array<{ booking_id: string; rating: number; tags: string[]; review: string | null }> = [];
+  const ratingReveals = new Map<string, boolean>();
+  const riderRatingSummaries = new Map<string, { average: number; count: number }>();
+  if (completedRequestIds.length > 0) {
+    const [
+      { data: riderRatingRows, error: riderRatingsError },
+      { data: driverRatingRows, error: driverRatingsError },
+    ] = await Promise.all([
+      supabase
+        .from("rider_ratings")
+        .select("booking_id, rating, tags, review")
+        .in("booking_id", completedRequestIds),
+      supabase
+        .from("driver_ratings")
+        .select("booking_id, rating, tags, review")
+        .in("booking_id", completedRequestIds),
+    ]);
+    if (riderRatingsError || driverRatingsError) throw new Error("Could not load ride ratings.");
+    riderRatings = riderRatingRows ?? [];
+    driverRatings = driverRatingRows ?? [];
+
+    const revealResults = await Promise.all(completedRequestIds.map(async (bookingId) => {
+      const { data, error } = await supabase.rpc("is_ride_rating_revealed", { booking_uuid: bookingId });
+      if (error) throw new Error("Could not check whether ride ratings are visible.");
+      return [bookingId, Boolean(data)] as const;
+    }));
+    for (const [bookingId, revealed] of revealResults) ratingReveals.set(bookingId, revealed);
+
+    const riderIds = [...new Set(completedRequests.map((request) => request.rider_id))];
+    const summaryResults = await Promise.all(riderIds.map(async (riderId) => {
+      const { data, error } = await supabase.rpc("get_rider_rating", { rider_uuid: riderId });
+      if (error) throw new Error("Could not load passenger rating scores.");
+      const summary = data?.[0];
+      return [riderId, {
+        average: Number(summary?.average_rating) || 3.5,
+        count: Number(summary?.total_reviews) || 0,
+      }] as const;
+    }));
+    for (const [riderId, summary] of summaryResults) riderRatingSummaries.set(riderId, summary);
+  }
+
+  const requestsWithRatings = (requests ?? []).map((request) => ({
+    ...request,
+    paymentStatus: paymentStatuses.get(request.id) ?? null,
+    ratingRevealed: ratingReveals.get(request.id) ?? false,
+    riderRating: riderRatings.find((rating) => rating.booking_id === request.id) ?? null,
+    driverRating: driverRatings.find((rating) => rating.booking_id === request.id) ?? null,
+    riderRatingSummary: riderRatingSummaries.get(request.rider_id) ?? { average: 3.5, count: 0 },
+  }));
+
   const acceptedRequests = (requests ?? []).filter((request) => request.status === "accepted");
+  const mapsDemoMode = isGoogleMapsDemoMode();
+  const requestsForStopOrder = mapsDemoMode
+    ? [...acceptedRequests].sort((a, b) => a.created_at.localeCompare(b.created_at))
+    : acceptedRequests;
   let optimizedStops: RideStop[] = [];
   let stopOrderError: string | null = null;
   if (acceptedRequests.length > 0) {
@@ -75,7 +148,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
         );
       }
 
-      const stops: RideStop[] = acceptedRequests.flatMap((request) => {
+      const stops: RideStop[] = requestsForStopOrder.flatMap((request) => {
         const riderName = request.profiles?.[0]?.full_name ?? "Passenger";
         if (
           request.pickup_lat === null ||
@@ -146,9 +219,10 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
           </div>
           <TripDetails
             ride={ride}
-            requests={requests || []}
+            requests={requestsWithRatings}
             optimizedStops={optimizedStops}
             stopOrderError={stopOrderError}
+            mapsDemoMode={mapsDemoMode}
             contacts={contacts ?? []}
             currentUserId={userId}
           />

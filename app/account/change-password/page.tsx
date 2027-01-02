@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { AuthCard } from "@/app/(auth)/_components/auth-card";
 import { DashboardHeader } from "../_components/dashboard-header";
 import { createClient } from "@/lib/supabase/server";
@@ -27,6 +28,7 @@ export default function ChangePasswordPage() {
 }
 
 async function ChangePasswordContent() {
+  await io();
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;

@@ -4,7 +4,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useActionState, useState } from "react";
 import { CarIcon, PinIcon } from "@/app/_components/icons";
-import { resendConfirmation, signInWithGoogle, signUp, type FormState } from "@/lib/auth/actions";
+import {
+  resendConfirmation,
+  signInWithGoogle,
+  signUp,
+  verifySignupOtp,
+  type FormState,
+} from "@/lib/auth/actions";
 import { isRole, type Role } from "@/lib/auth/validation";
 import { Alert, Field, PasswordRequirements, SubmitButton } from "../_components/form-ui";
 
@@ -28,6 +34,7 @@ export function SignUpForm() {
 
       <Field
         name="fullName"
+        id="signup-full-name"
         label="Full name"
         autoComplete="name"
         required
@@ -37,6 +44,7 @@ export function SignUpForm() {
       />
       <Field
         name="email"
+        id="signup-email"
         label="Email address"
         type="email"
         autoComplete="email"
@@ -47,6 +55,7 @@ export function SignUpForm() {
       />
       <Field
         name="phone"
+        id="signup-phone"
         label="Mobile number"
         type="tel"
         autoComplete="tel"
@@ -59,6 +68,7 @@ export function SignUpForm() {
       />
       <Field
         name="password"
+        id="signup-password"
         label="Password"
         type="password"
         autoComplete="new-password"
@@ -70,6 +80,7 @@ export function SignUpForm() {
       />
       <Field
         name="confirmPassword"
+        id="signup-confirm-password"
         label="Confirm password"
         type="password"
         autoComplete="new-password"
@@ -189,22 +200,44 @@ function RolePicker({ initial }: { initial: Role }) {
 }
 
 function CheckEmail({ email }: { email: string }) {
-  const [state, action] = useActionState<FormState, FormData>(resendConfirmation, {});
+  const [verifyState, verifyAction] = useActionState<FormState, FormData>(verifySignupOtp, {});
+  const [resendState, resendAction] = useActionState<FormState, FormData>(resendConfirmation, {});
 
   return (
     <div className="space-y-5">
       <Alert tone="success">
         <p className="font-semibold">Check your email</p>
         <p className="mt-1">
-          We sent a confirmation link to <strong>{email}</strong>. Open it to finish creating your account.
+          We sent a 6-digit confirmation code to <strong>{email}</strong>. Enter it below to finish creating your account.
         </p>
       </Alert>
-      {state.message && <Alert tone={state.status === "sent" ? "info" : "error"}>{state.message}</Alert>}
-      <form action={action}>
+      {verifyState.message && <Alert>{verifyState.message}</Alert>}
+      {resendState.message && (
+        <Alert tone={resendState.status === "sent" ? "info" : "error"}>
+          {resendState.message}
+        </Alert>
+      )}
+      <form action={verifyAction} className="space-y-4">
+        <input type="hidden" name="email" value={email} />
+        <Field
+          name="code"
+          id="signup-code"
+          label="Confirmation code"
+          inputMode="numeric"
+          pattern="[0-9]{6}"
+          maxLength={6}
+          autoComplete="one-time-code"
+          placeholder="123456"
+          required
+          error={verifyState.errors?.code}
+        />
+        <SubmitButton pendingLabel="Verifying…">Verify and create account</SubmitButton>
+      </form>
+      <form action={resendAction}>
         <input type="hidden" name="email" value={email} />
         <p className="text-sm text-slate-600">Didn&apos;t get it? Check your spam folder, or</p>
         <div className="mt-3">
-          <SubmitButton pendingLabel="Sending…">Resend the email</SubmitButton>
+          <SubmitButton pendingLabel="Sending…">Resend the code</SubmitButton>
         </div>
       </form>
       <p className="text-center text-sm text-slate-600">

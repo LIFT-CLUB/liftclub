@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { acceptRequest, rejectRequest, getRideRequests, type RequestState } from "@/lib/driver/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { CheckIcon, XIcon, ClockIcon, UserIcon } from "@/app/_components/icons";
 
 type RideRequest = {
   id: string;
+  recurring_series_id: string | null;
   seats_requested: number;
   pickup_address: string | null;
   notes: string | null;
@@ -100,14 +102,23 @@ export function RequestsSection() {
                     </p>
                   </div>
                 </div>
-                <div className="flex gap-2">
-                  <button onClick={() => handleAccept(request.id)} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700">
-                    <CheckIcon className="size-4" />Accept
-                  </button>
-                  <button onClick={() => handleReject(request.id)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                    <XIcon className="size-4" />Decline
-                  </button>
-                </div>
+                {request.recurring_series_id ? (
+                  <Link
+                    href="/account/driver/recurring-requests"
+                    className="rounded-lg border border-brand-200 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50"
+                  >
+                    Review series
+                  </Link>
+                ) : (
+                  <div className="flex gap-2">
+                    <button onClick={() => handleAccept(request.id)} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700">
+                      <CheckIcon className="size-4" />Accept
+                    </button>
+                    <button onClick={() => handleReject(request.id)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                      <XIcon className="size-4" />Decline
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 rounded-lg bg-slate-50 p-3">

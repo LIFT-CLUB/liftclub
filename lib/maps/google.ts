@@ -25,10 +25,14 @@ function getApiKey() {
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) {
     throw new GoogleMapsError(
-      "Google Maps is not configured. Set GOOGLE_MAPS_API_KEY to locate addresses and order stops.",
+      "Google Maps is not configured. Set GOOGLE_MAPS_API_KEY to locate addresses and calculate driving distances.",
     );
   }
   return key;
+}
+
+export function isGoogleMapsDemoMode() {
+  return process.env.GOOGLE_MAPS_DEMO_MODE === "true";
 }
 
 function isCoordinates(value: unknown): value is Coordinates {
@@ -75,51 +79,176 @@ async function fetchJson(url: URL, init?: RequestInit): Promise<unknown> {
   }
 }
 
-export async function geocodeAddress(address: string): Promise<Coordinates> {
-  const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
-  url.searchParams.set("address", address);
-  url.searchParams.set("components", "country:ZA");
-  url.searchParams.set("region", "za");
-  url.searchParams.set("key", getApiKey());
+export type ResolvedAddress = Coordinates & {
+  formattedAddress: string;
+};
 
-  const result = await fetchJson(url);
+export type PlaceSuggestion = {
+  placeId: string;
+  mainText: string;
+  secondaryText: string;
+  text: string;
+};
+
+function isInSouthAfrica(components: unknown) {
+  return Array.isArray(components) && components.some((component) =>
+    component &&
+    typeof component === "object" &&
+    Array.isArray((component as { types?: unknown }).types) &&
+    (component as { types: unknown[] }).types.includes("country") &&
+    (component as { shortText?: unknown }).shortText === "ZA",
+  );
+}
+
+export async function suggestPlaces(input: string): Promise<PlaceSuggestion[]> {
+  const result = await fetchJson(new URL("https://places.googleapis.com/v1/places:autocomplete"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": getApiKey(),
+      "X-Goog-FieldMask":
+        "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat.mainText.text,suggestions.placePrediction.structuredFormat.secondaryText.text",
+    },
+    body: JSON.stringify({
+      input,
+      includedRegionCodes: ["za"],
+    }),
+  });
+  if (!result || typeof result !== "object") {
+    throw new GoogleMapsError("Google Maps returned unreadable place suggestions.");
+  }
+
+  const suggestions = (result as {
+    suggestions?: {
+      placePrediction?: {
+        placeId?: unknown;
+        text?: { text?: unknown };
+        structuredFormat?: {
+          mainText?: { text?: unknown };
+          secondaryText?: { text?: unknown };
+        };
+      };
+    }[];
+  }).suggestions;
+  if (!Array.isArray(suggestions)) return [];
+
+  return suggestions.flatMap(({ placePrediction }) => {
+    const placeId = placePrediction?.placeId;
+    const text = placePrediction?.text?.text;
+    const mainText = placePrediction?.structuredFormat?.mainText?.text;
+    const secondaryText = placePrediction?.structuredFormat?.secondaryText?.text;
+    if (
+      typeof placeId !== "string" ||
+      typeof text !== "string" ||
+      typeof mainText !== "string"
+    ) {
+      return [];
+    }
+    return [{
+      placeId,
+      mainText,
+      secondaryText: typeof secondaryText === "string" ? secondaryText : "",
+      text,
+    }];
+  });
+}
+
+export async function resolvePlace(placeId: string): Promise<ResolvedAddress> {
+  const url = new URL(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`);
+  const result = await fetchJson(url, {
+    headers: {
+      "X-Goog-Api-Key": getApiKey(),
+      "X-Goog-FieldMask": "formattedAddress,location,addressComponents",
+    },
+  });
+  if (!result || typeof result !== "object") {
+    throw new GoogleMapsError("Google Maps returned an unreadable place.");
+  }
+
+  const place = result as {
+    formattedAddress?: unknown;
+    location?: { latitude?: unknown; longitude?: unknown };
+    addressComponents?: unknown;
+  };
+  const formattedAddress = place.formattedAddress;
+  const latitude = place.location?.latitude;
+  const longitude = place.location?.longitude;
+  if (
+    typeof formattedAddress !== "string" ||
+    !formattedAddress.trim() ||
+    typeof latitude !== "number" ||
+    typeof longitude !== "number" ||
+    !isCoordinates({ latitude, longitude })
+  ) {
+    throw new GoogleMapsError("Google Maps could not confirm a complete address for that place.");
+  }
+  if (!isInSouthAfrica(place.addressComponents)) {
+    throw new GoogleMapsError("Choose a pickup or destination in South Africa.");
+  }
+  return { formattedAddress, latitude, longitude };
+}
+
+export async function resolveAddress(address: string): Promise<ResolvedAddress> {
+  const searchAddress = /\bsouth africa\b/i.test(address)
+    ? address
+    : `${address}, South Africa`;
+  const url = new URL(
+    `https://geocode.googleapis.com/v4/geocode/address/${encodeURIComponent(searchAddress)}`,
+  );
+  url.searchParams.set("regionCode", "ZA");
+
+  const result = await fetchJson(url, {
+    headers: {
+      "X-Goog-Api-Key": getApiKey(),
+      "X-Goog-FieldMask": "results.location,results.formattedAddress,results.addressComponents",
+    },
+  });
   if (!result || typeof result !== "object") {
     throw new GoogleMapsError("Google Maps returned an unreadable geocoding response.");
   }
 
   const response = result as {
-    status?: unknown;
-    results?: { geometry?: { location?: unknown } }[];
+    results?: {
+      location?: unknown;
+      formattedAddress?: unknown;
+      addressComponents?: unknown;
+    }[];
   };
-  if (response.status === "ZERO_RESULTS") {
+  if (!Array.isArray(response.results) || response.results.length === 0) {
     throw new GoogleMapsError(
       "We couldn't find that South African address. Try a more specific street address or landmark.",
     );
   }
-  if (response.status !== "OK" || !Array.isArray(response.results)) {
-    throw new GoogleMapsError(
-      "Google Maps could not locate that address. Check the API key and Geocoding API configuration.",
-    );
-  }
 
-  const location = response.results[0]?.geometry?.location;
+  const location = response.results[0]?.location;
+  const formattedAddress = response.results[0]?.formattedAddress;
   if (
     !location ||
     typeof location !== "object" ||
-    typeof (location as Record<string, unknown>).lat !== "number" ||
-    typeof (location as Record<string, unknown>).lng !== "number"
+    typeof (location as Record<string, unknown>).latitude !== "number" ||
+    typeof (location as Record<string, unknown>).longitude !== "number" ||
+    typeof formattedAddress !== "string" ||
+    !formattedAddress.trim()
   ) {
-    throw new GoogleMapsError("Google Maps did not return valid coordinates for that address.");
+    throw new GoogleMapsError("Google Maps could not confirm a complete street address for that location.");
   }
-  const geocoded = location as { lat: number; lng: number };
+  if (!isInSouthAfrica(response.results[0]?.addressComponents)) {
+    throw new GoogleMapsError("Choose a pickup or destination in South Africa.");
+  }
+  const geocoded = location as { latitude: number; longitude: number };
   const coordinates = {
-    latitude: geocoded.lat,
-    longitude: geocoded.lng,
+    latitude: geocoded.latitude,
+    longitude: geocoded.longitude,
   };
   if (!isCoordinates(coordinates)) {
     throw new GoogleMapsError("Google Maps did not return valid coordinates for that address.");
   }
-  return coordinates;
+  return { ...coordinates, formattedAddress };
+}
+
+export async function geocodeAddress(address: string): Promise<Coordinates> {
+  const { latitude, longitude } = await resolveAddress(address);
+  return { latitude, longitude };
 }
 
 export async function getDrivingDistanceMeters(
@@ -174,6 +303,132 @@ export async function getDrivingDistanceMeters(
   }
 
   return distanceMeters;
+}
+
+export async function getDrivingDurationSeconds(
+  origin: Coordinates,
+  destination: Coordinates,
+): Promise<number> {
+  if (!isCoordinates(origin) || !isCoordinates(destination)) {
+    throw new GoogleMapsError("The pickup or driver location is missing valid map coordinates.");
+  }
+
+  const result = await fetchJson(
+    new URL("https://routes.googleapis.com/directions/v2:computeRoutes"),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": getApiKey(),
+        "X-Goog-FieldMask": "routes.duration",
+      },
+      body: JSON.stringify({
+        origin: {
+          location: {
+            latLng: {
+              latitude: origin.latitude,
+              longitude: origin.longitude,
+            },
+          },
+        },
+        destination: {
+          location: {
+            latLng: {
+              latitude: destination.latitude,
+              longitude: destination.longitude,
+            },
+          },
+        },
+        travelMode: "DRIVE",
+        routingPreference: "TRAFFIC_AWARE",
+        departureTime: new Date().toISOString(),
+        units: "METRIC",
+      }),
+    },
+  );
+
+  if (!result || typeof result !== "object") {
+    throw new GoogleMapsError("Google Maps returned an unreadable ETA response.");
+  }
+
+  const duration = (result as { routes?: { duration?: unknown }[] }).routes?.[0]?.duration;
+  if (typeof duration !== "string" || !/^\d+(?:\.\d+)?s$/.test(duration)) {
+    throw new GoogleMapsError("Google Maps could not calculate a driving ETA to the pickup.");
+  }
+
+  const seconds = Number.parseFloat(duration);
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    throw new GoogleMapsError("Google Maps returned an invalid driving ETA.");
+  }
+  return seconds;
+}
+
+export async function getDrivingRouteMetrics(
+  origin: Coordinates,
+  destination: Coordinates,
+): Promise<{ distanceMeters: number; durationSeconds: number }> {
+  if (!isCoordinates(origin) || !isCoordinates(destination)) {
+    throw new GoogleMapsError("The pickup or destination is missing valid map coordinates.");
+  }
+
+  const result = await fetchJson(
+    new URL("https://routes.googleapis.com/directions/v2:computeRoutes"),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": getApiKey(),
+        "X-Goog-FieldMask": "routes.distanceMeters,routes.duration",
+      },
+      body: JSON.stringify({
+        origin: {
+          location: {
+            latLng: {
+              latitude: origin.latitude,
+              longitude: origin.longitude,
+            },
+          },
+        },
+        destination: {
+          location: {
+            latLng: {
+              latitude: destination.latitude,
+              longitude: destination.longitude,
+            },
+          },
+        },
+        travelMode: "DRIVE",
+        routingPreference: "TRAFFIC_AWARE",
+        departureTime: new Date().toISOString(),
+        units: "METRIC",
+      }),
+    },
+  );
+
+  if (!result || typeof result !== "object") {
+    throw new GoogleMapsError("Google Maps returned an unreadable route response.");
+  }
+
+  const route = (result as {
+    routes?: { distanceMeters?: unknown; duration?: unknown }[];
+  }).routes?.[0];
+  const distanceMeters = route?.distanceMeters;
+  const duration = route?.duration;
+  if (
+    typeof distanceMeters !== "number" ||
+    !Number.isSafeInteger(distanceMeters) ||
+    distanceMeters <= 0 ||
+    typeof duration !== "string" ||
+    !/^\d+(?:\.\d+)?s$/.test(duration)
+  ) {
+    throw new GoogleMapsError("Google Maps could not calculate a driving distance and ETA for that route.");
+  }
+
+  const durationSeconds = Number.parseFloat(duration);
+  if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
+    throw new GoogleMapsError("Google Maps returned an invalid driving ETA.");
+  }
+  return { distanceMeters, durationSeconds };
 }
 
 async function getDrivingDurationMatrix(points: Coordinates[]) {
@@ -274,6 +529,10 @@ export async function optimizeRideStops(
   if (!isCoordinates(origin) || !isCoordinates(destination)) {
     throw new GoogleMapsError("The ride is missing valid route coordinates.");
   }
+  if (!stops.every((stop) => isCoordinates(stop))) {
+    throw new GoogleMapsError("One or more stops are missing valid map coordinates.");
+  }
+  if (isGoogleMapsDemoMode()) return stops;
 
   const matrix = await getDrivingDurationMatrix([
     origin,

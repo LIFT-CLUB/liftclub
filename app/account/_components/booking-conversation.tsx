@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { getBookingMessages, sendBookingMessage, type BookingMessage } from "@/lib/communications/actions";
+import { createClient } from "@/lib/supabase/browser";
 
 type Props = {
   bookingId: string;
@@ -28,13 +29,28 @@ export function BookingConversation({ bookingId, currentUserId }: Props) {
   }, [bookingId]);
 
   useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`booking-messages-${bookingId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "booking_messages",
+          filter: `booking_id=eq.${bookingId}`,
+        },
+        () => void refreshMessages(),
+      )
+      .subscribe();
     const initialTimer = window.setTimeout(() => void refreshMessages(), 0);
     const timer = window.setInterval(() => void refreshMessages(), 12000);
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(timer);
+      void supabase.removeChannel(channel);
     };
-  }, [refreshMessages]);
+  }, [bookingId, refreshMessages]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,7 +75,9 @@ export function BookingConversation({ bookingId, currentUserId }: Props) {
   return (
     <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
       <h2 className="text-lg font-semibold text-slate-900">Ride conversation</h2>
-      <p className="mt-1 text-sm text-slate-600">Messages are visible only to this booking&apos;s rider and driver.</p>
+      <p className="mt-1 text-sm text-slate-600">
+        Messages are visible only to this booking&apos;s rider and driver.
+      </p>
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       <div aria-live="polite" className="mt-4 max-h-80 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-4">
         {isLoading ? (

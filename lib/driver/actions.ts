@@ -264,7 +264,7 @@ export async function getRideRequests() {
   if (error) throw new Error("Could not verify your account type.");
   if (role !== "driver") return [];
 
-  const { data } = await supabase.from("ride_requests").select(`id, seats_requested, pickup_address, notes, status, created_at, rides!inner(id, origin_address, destination_address, departure_time, driver_id), profiles!rider_id(id, full_name)`).eq("rides.driver_id", userId).eq("status", "pending").order("created_at", { ascending: false });
+  const { data } = await supabase.from("ride_requests").select(`id, recurring_series_id, seats_requested, pickup_address, notes, status, created_at, rides!inner(id, origin_address, destination_address, departure_time, driver_id), profiles!rider_id(id, full_name)`).eq("rides.driver_id", userId).eq("status", "pending").order("created_at", { ascending: false });
   return data || [];
 }
 
@@ -276,12 +276,29 @@ export async function acceptRequest(requestId: string): Promise<RequestState> {
   const { role, error: roleError } = await getProfileRole(supabase, userId);
   if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
   if (role !== "driver") return { status: "error", message: "Only driver accounts can respond to ride requests." };
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("driver_status")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profileError) return { status: "error", message: "Could not verify your driver status. Try again." };
+  if (profile?.driver_status !== "approved") {
+    return { status: "error", message: "Only approved drivers can accept new bookings." };
+  }
 
   const { data, error } = await supabase.rpc("respond_to_ride_request", {
     target_request_id: requestId,
     decision: "accept",
   });
-  if (error) return { status: "error", message: "Could not accept request. Refresh and try again." };
+  if (error) {
+    return {
+      status: "error",
+      message: error.code === "42501"
+        ? "Driver access is suspended or no longer approved. You cannot accept new bookings."
+        : "Could not accept request. Refresh and try again.",
+    };
+  }
+  if (data === "series_required") return { status: "error", message: "Review this request from Recurring requests so the entire series is handled together." };
   if (data === "not_found") return { status: "error", message: "Request not found." };
   if (data === "not_your_ride") return { status: "error", message: "Not your ride." };
   if (data === "not_pending") return { status: "error", message: "This request has already been answered." };
@@ -307,6 +324,7 @@ export async function rejectRequest(requestId: string): Promise<RequestState> {
     decision: "reject",
   });
   if (error) return { status: "error", message: "Could not reject request. Refresh and try again." };
+  if (data === "series_required") return { status: "error", message: "Review this request from Recurring requests so the entire series is handled together." };
   if (data === "not_found") return { status: "error", message: "Request not found." };
   if (data === "not_your_ride") return { status: "error", message: "Not your ride." };
   if (data === "not_pending") return { status: "error", message: "This request has already been answered." };
@@ -315,4 +333,58 @@ export async function rejectRequest(requestId: string): Promise<RequestState> {
   revalidatePath("/account/driver");
   revalidatePath("/account/rides");
   return { status: "success", message: "Request rejected." };
+}
+
+export async function respondToRecurringBooking(
+  seriesId: string,
+  decision: "accept" | "reject",
+): Promise<RequestState> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) return { status: "error", message: "You need to be signed in." };
+  const { role, error: roleError } = await getProfileRole(supabase, userId);
+  if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
+  if (role !== "driver") return { status: "error", message: "Only drivers can respond to recurring requests." };
+  if (decision === "accept") {
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("driver_status")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError) return { status: "error", message: "Could not verify your driver status. Try again." };
+    if (profile?.driver_status !== "approved") {
+      return { status: "error", message: "Only approved drivers can accept new bookings." };
+    }
+  }
+
+  const { data, error } = await supabase.rpc("respond_to_recurring_booking", {
+    target_series_id: seriesId,
+    decision,
+  });
+  if (error) {
+    console.error(`[driver.respondToRecurringBooking] Supabase request failed code=${error.code}`);
+    return {
+      status: "error",
+      message: error.code === "42501"
+        ? "Driver access is suspended or no longer approved. You cannot accept new bookings."
+        : "Could not update this series. Refresh and try again.",
+    };
+  }
+  if (data === "not_found") return { status: "error", message: "Recurring request not found." };
+  if (data === "not_your_series") return { status: "error", message: "This series does not belong to you." };
+  if (data === "not_pending") return { status: "error", message: "This series has already been answered." };
+  if (data === "ride_closed") return { status: "error", message: "A trip in this series has already departed or closed." };
+  if (data === "not_enough_seats") return { status: "error", message: "There are not enough seats for every remaining trip in this series." };
+
+  const expected = decision === "accept" ? "accepted" : "rejected";
+  if (data !== expected) return { status: "error", message: "Could not confirm the series response." };
+  revalidatePath("/account/driver");
+  revalidatePath("/account/driver/recurring-requests");
+  revalidatePath("/account/driver/rides");
+  revalidatePath("/account/rides");
+  return {
+    status: "success",
+    message: decision === "accept" ? "Recurring series accepted." : "Recurring series declined.",
+  };
 }

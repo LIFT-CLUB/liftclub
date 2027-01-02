@@ -132,6 +132,10 @@ export function PublishRideForm({ vehicles, locations, suggestionsError }: Props
               <dd className="font-semibold text-slate-900">{(quote.distanceMeters / 1000).toFixed(2)} km</dd>
             </div>
             <div className="rounded-lg bg-white p-3">
+              <dt className="text-slate-500">Estimated driving time</dt>
+              <dd className="font-semibold text-slate-900">{formatDuration(quote.drivingDurationSeconds)}</dd>
+            </div>
+            <div className="rounded-lg bg-white p-3">
               <dt className="text-slate-500">One-way fare per seat</dt>
               <dd className="font-semibold text-slate-900">{formatRand(quote.farePerSeatCents)}</dd>
             </div>
@@ -215,4 +219,12 @@ export function PublishRideForm({ vehicles, locations, suggestionsError }: Props
       </button>
     </form>
   );
+}
+
+function formatDuration(seconds: number) {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return remainingMinutes ? `${hours} hr ${remainingMinutes} min` : `${hours} hr`;
 }

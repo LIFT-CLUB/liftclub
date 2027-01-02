@@ -6,7 +6,11 @@ import { getProfileRole } from "@/lib/auth/access";
 import {
   geocodeAddress,
   getDrivingDistanceMeters,
+  getDrivingRouteMetrics,
   GoogleMapsError,
+  resolveAddress,
+  resolvePlace,
+  suggestPlaces,
   type Coordinates,
 } from "@/lib/maps/google";
 import { createClient } from "@/lib/supabase/server";
@@ -14,8 +18,18 @@ import {
   calculateCommuterPackagePrices,
   calculateRidePricing,
 } from "@/lib/pricing";
+import {
+  addCalendarDays,
+  isoWeekday,
+  southAfricanClockMinutes,
+  southAfricanDate,
+  southAfricanDayEnd,
+  southAfricanMidnight,
+  southAfricanPublicHolidaysBetween,
+} from "@/lib/rides/recurrence";
 
 export type RidePricingQuote = ReturnType<typeof calculateRidePricing> & {
+  drivingDurationSeconds: number;
   packages: ReturnType<typeof calculateCommuterPackagePrices>;
 };
 
@@ -26,6 +40,28 @@ export type RidePricingQuoteState = {
 };
 
 export type RideState = { status?: "error" | "success"; message?: string; errors?: Partial<Record<"vehicleId" | "originAddress" | "destinationAddress" | "departureTime" | "availableSeats" | "pickupAddress" | "dropoffAddress" | "notes", string>> };
+export type RecurringRideOptions = {
+  rideId: string;
+  selectedWeekdays: number[];
+  periodWeeks: number;
+  direction: "one_way" | "return";
+  seats: number;
+};
+export type RecurringRideTrip = {
+  rideId: string;
+  date: string;
+  departureTime: string;
+  direction: "outbound" | "return";
+  originAddress: string;
+  destinationAddress: string;
+  pricePerSeatCents: number;
+};
+export type RecurringRideState = {
+  status: "error" | "success";
+  message?: string;
+  trips?: RecurringRideTrip[];
+  skippedHolidayCount?: number;
+};
 export type RideSuggestionsState =
   | {
       status: "success";
@@ -33,6 +69,312 @@ export type RideSuggestionsState =
       routes: { origin_address: string; destination_address: string }[];
     }
   | { status: "error"; message: string };
+
+export type RidePlaceSuggestionsState =
+  | { status: "success"; places: Awaited<ReturnType<typeof suggestPlaces>> }
+  | { status: "error"; message: string };
+
+type RecurringPlanResult =
+  | { status: "error"; message: string }
+  | {
+      status: "success";
+      riderId: string;
+      seedRide: {
+        driverId: string;
+        originAddress: string;
+        destinationAddress: string;
+        departureTime: string;
+      };
+      trips: RecurringRideTrip[];
+      skippedHolidayCount: number;
+    };
+
+function normaliseRouteAddress(address: string) {
+  return address.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-ZA");
+}
+
+function formatSouthAfricanTime(value: string) {
+  return new Intl.DateTimeFormat("en-ZA", {
+    timeZone: "Africa/Johannesburg",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(value));
+}
+
+async function buildRecurringRidePlan(
+  options: RecurringRideOptions,
+): Promise<RecurringPlanResult> {
+  if (
+    !options.rideId ||
+    !Number.isInteger(options.periodWeeks) ||
+    ![1, 2].includes(options.periodWeeks) ||
+    !Number.isInteger(options.seats) ||
+    options.seats < 1 ||
+    options.seats > 4 ||
+    !["one_way", "return"].includes(options.direction) ||
+    !Array.isArray(options.selectedWeekdays) ||
+    options.selectedWeekdays.length < 1 ||
+    options.selectedWeekdays.length > 7 ||
+    options.selectedWeekdays.some((day) => !Number.isInteger(day) || day < 1 || day > 7) ||
+    new Set(options.selectedWeekdays).size !== options.selectedWeekdays.length
+  ) {
+    return { status: "error", message: "Check the recurring booking options and try again." };
+  }
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const riderId = claims?.claims.sub;
+  if (!riderId) return { status: "error", message: "Sign in to request recurring rides." };
+  const { role, error: roleError } = await getProfileRole(supabase, riderId);
+  if (roleError) return { status: "error", message: "Could not verify your account type." };
+  if (role !== "rider") {
+    return { status: "error", message: "Only rider accounts can request recurring rides." };
+  }
+
+  const { data: seedRide, error: seedError } = await supabase
+    .from("rides")
+    .select("id, driver_id, origin_address, destination_address, departure_time, status")
+    .eq("id", options.rideId)
+    .maybeSingle();
+  if (seedError) {
+    console.error(`[rides.recurringPlan] Could not load the selected ride: ${seedError.code}`);
+    return { status: "error", message: "Could not load this ride. Refresh and try again." };
+  }
+  if (!seedRide || seedRide.status !== "scheduled" || new Date(seedRide.departure_time) <= new Date()) {
+    return { status: "error", message: "This ride is no longer available for recurring requests." };
+  }
+  if (seedRide.driver_id === riderId) {
+    return { status: "error", message: "You cannot request a recurring series from your own ride." };
+  }
+
+  const startDate = southAfricanDate(seedRide.departure_time);
+  const endDate = addCalendarDays(startDate, options.periodWeeks * 7 - 1);
+  const holidayDates = southAfricanPublicHolidaysBetween(startDate, endDate);
+  const dates: string[] = [];
+  let skippedHolidayCount = 0;
+  for (let offset = 0; offset < options.periodWeeks * 7; offset += 1) {
+    const date = addCalendarDays(startDate, offset);
+    if (!options.selectedWeekdays.includes(isoWeekday(date))) continue;
+    if (holidayDates.has(date)) {
+      skippedHolidayCount += 1;
+      continue;
+    }
+    dates.push(date);
+  }
+  if (dates.length === 0) {
+    return {
+      status: "error",
+      message: "Your selected weekdays fall only on South African public holidays in this period.",
+    };
+  }
+
+  const { data: rides, error: ridesError } = await supabase
+    .from("rides")
+    .select("id, origin_address, destination_address, departure_time, available_seats, price_per_seat_cents")
+    .eq("driver_id", seedRide.driver_id)
+    .eq("status", "scheduled")
+    .gte("departure_time", southAfricanMidnight(startDate))
+    .lt("departure_time", southAfricanDayEnd(endDate))
+    .order("departure_time", { ascending: true })
+    .limit(200);
+  if (ridesError) {
+    console.error(`[rides.recurringPlan] Could not load matching rides: ${ridesError.code}`);
+    return { status: "error", message: "Could not check the driver's schedule. Try again." };
+  }
+
+  const seedOrigin = normaliseRouteAddress(seedRide.origin_address);
+  const seedDestination = normaliseRouteAddress(seedRide.destination_address);
+  const seedMinutes = southAfricanClockMinutes(seedRide.departure_time);
+  const availableRides = (rides ?? []).filter(
+    (ride) => ride.available_seats >= options.seats && new Date(ride.departure_time) > new Date(),
+  );
+  const trips: RecurringRideTrip[] = [];
+  const missingDates: string[] = [];
+
+  for (const date of dates) {
+    const sameDayRides = availableRides.filter(
+      (ride) => southAfricanDate(ride.departure_time) === date,
+    );
+    const outboundCandidates = sameDayRides
+      .filter(
+        (ride) =>
+          normaliseRouteAddress(ride.origin_address) === seedOrigin &&
+          normaliseRouteAddress(ride.destination_address) === seedDestination &&
+          Math.abs(southAfricanClockMinutes(ride.departure_time) - seedMinutes) <= 60,
+      )
+      .sort(
+        (first, second) =>
+          Math.abs(southAfricanClockMinutes(first.departure_time) - seedMinutes) -
+            Math.abs(southAfricanClockMinutes(second.departure_time) - seedMinutes) ||
+          first.departure_time.localeCompare(second.departure_time),
+      );
+    const outbound = outboundCandidates[0];
+    if (!outbound) {
+      missingDates.push(date);
+      continue;
+    }
+
+    trips.push({
+      rideId: outbound.id,
+      date,
+      departureTime: formatSouthAfricanTime(outbound.departure_time),
+      direction: "outbound",
+      originAddress: outbound.origin_address,
+      destinationAddress: outbound.destination_address,
+      pricePerSeatCents: outbound.price_per_seat_cents,
+    });
+
+    if (options.direction === "return") {
+      const returnRide = sameDayRides.find(
+        (ride) =>
+          normaliseRouteAddress(ride.origin_address) === seedDestination &&
+          normaliseRouteAddress(ride.destination_address) === seedOrigin &&
+          new Date(ride.departure_time) > new Date(outbound.departure_time),
+      );
+      if (!returnRide) {
+        missingDates.push(date);
+        trips.pop();
+        continue;
+      }
+      trips.push({
+        rideId: returnRide.id,
+        date,
+        departureTime: formatSouthAfricanTime(returnRide.departure_time),
+        direction: "return",
+        originAddress: returnRide.origin_address,
+        destinationAddress: returnRide.destination_address,
+        pricePerSeatCents: returnRide.price_per_seat_cents,
+      });
+    }
+  }
+
+  if (missingDates.length > 0) {
+    return {
+      status: "error",
+      message: `No matching ${options.direction === "return" ? "outbound and return" : "outbound"} ride is available for ${Array.from(new Set(missingDates)).join(", ")}. Choose fewer weekdays or a shorter period; a series is created only when every selected date has a match.`,
+    };
+  }
+
+  const rideIds = trips.map((trip) => trip.rideId);
+  const { data: existingRequests, error: existingError } = await supabase
+    .from("ride_requests")
+    .select("ride_id")
+    .eq("rider_id", riderId)
+    .in("ride_id", rideIds);
+  if (existingError) {
+    console.error(`[rides.recurringPlan] Could not check existing requests: ${existingError.code}`);
+    return { status: "error", message: "Could not verify existing bookings. Try again." };
+  }
+  if (existingRequests && existingRequests.length > 0) {
+    return {
+      status: "error",
+      message: "You already have a booking request for one or more matching trips. Cancel or resolve it before requesting this series.",
+    };
+  }
+
+  return {
+    status: "success",
+    riderId,
+    seedRide: {
+      driverId: seedRide.driver_id,
+      originAddress: seedRide.origin_address,
+      destinationAddress: seedRide.destination_address,
+      departureTime: seedRide.departure_time,
+    },
+    trips,
+    skippedHolidayCount,
+  };
+}
+
+export async function previewRecurringRide(
+  options: RecurringRideOptions,
+): Promise<RecurringRideState> {
+  const result = await buildRecurringRidePlan(options);
+  if (result.status === "error") return result;
+  return {
+    status: "success",
+    trips: result.trips,
+    skippedHolidayCount: result.skippedHolidayCount,
+  };
+}
+
+export async function requestRecurringRide(
+  options: RecurringRideOptions & {
+    pickupAddress: string;
+    dropoffAddress: string;
+    notes: string;
+  },
+): Promise<RecurringRideState> {
+  const pickupAddress = options.pickupAddress.trim();
+  const dropoffAddress = options.dropoffAddress.trim();
+  const notes = options.notes.trim();
+  if (!pickupAddress || pickupAddress.length > 250 || !dropoffAddress || dropoffAddress.length > 250) {
+    return { status: "error", message: "Enter pickup and drop-off addresses of 250 characters or fewer." };
+  }
+  if (notes.length > 500) return { status: "error", message: "Use 500 characters or fewer for notes." };
+
+  const plan = await buildRecurringRidePlan(options);
+  if (plan.status === "error") return plan;
+
+  let pickupCoordinates: Coordinates;
+  let dropoffCoordinates: Coordinates;
+  try {
+    [pickupCoordinates, dropoffCoordinates] = await Promise.all([
+      geocodeAddress(pickupAddress),
+      geocodeAddress(dropoffAddress),
+    ]);
+  } catch (error) {
+    if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
+    throw error;
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_recurring_booking", {
+    target_seed_ride_id: options.rideId,
+    target_ride_ids: plan.trips.map((trip) => trip.rideId),
+    requested_period_weeks: options.periodWeeks,
+    requested_weekdays: options.selectedWeekdays,
+    requested_trip_direction: options.direction,
+    requested_seats: options.seats,
+    requested_pickup_address: pickupAddress,
+    requested_dropoff_address: dropoffAddress,
+    requested_pickup_lat: pickupCoordinates.latitude,
+    requested_pickup_lng: pickupCoordinates.longitude,
+    requested_dropoff_lat: dropoffCoordinates.latitude,
+    requested_dropoff_lng: dropoffCoordinates.longitude,
+    requested_notes: notes || null,
+  });
+  if (error) {
+    console.error(`[rides.requestRecurringRide] Supabase request failed code=${error.code}`);
+    if (error.message.includes("This vehicle does not have current approved compliance documents.")) {
+      return { status: "error", message: "The driver's vehicle needs current administrator-approved safety documents before it can accept requests." };
+    }
+    return { status: "error", message: "Could not send this recurring request. Refresh and try again." };
+  }
+
+  if (data === "already_requested") {
+    return { status: "error", message: "You already have a request for one of these trips." };
+  }
+  if (data === "not_available") {
+    return { status: "error", message: "One of the selected trips is no longer available. Review the dates and try again." };
+  }
+  if (data === "invalid_details") {
+    return { status: "error", message: "The recurring request details are invalid. Review them and try again." };
+  }
+  if (data !== "sent") {
+    return { status: "error", message: "Could not confirm the recurring request. Refresh and try again." };
+  }
+
+  revalidatePath("/account/rides");
+  revalidatePath("/account/driver");
+  return {
+    status: "success",
+    trips: plan.trips,
+    skippedHolidayCount: plan.skippedHolidayCount,
+    message: `Recurring request sent for ${plan.trips.length} trip${plan.trips.length === 1 ? "" : "s"}. No payment is collected; Paystack checkout is not enabled yet.`,
+  };
+}
 
 export async function getAvailableRideSuggestions(asOf: string): Promise<RideSuggestionsState> {
   if (!Number.isFinite(Date.parse(asOf))) {
@@ -119,18 +461,93 @@ export async function getRidePricingQuote(
 
   try {
     const [origin, destination] = await Promise.all([
-      geocodeAddress(cleanOrigin),
-      geocodeAddress(cleanDestination),
+      resolveAddress(cleanOrigin),
+      resolveAddress(cleanDestination),
     ]);
+    const route = await getDrivingRouteMetrics(origin, destination);
     const pricing = calculateRidePricing(
-      await getDrivingDistanceMeters(origin, destination),
+      route.distanceMeters,
     );
     return {
       status: "success",
       quote: {
         ...pricing,
+        drivingDurationSeconds: route.durationSeconds,
         packages: calculateCommuterPackagePrices(pricing.farePerSeatCents),
       },
+    };
+  } catch (error) {
+    if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
+    throw error;
+  }
+}
+
+export async function suggestRidePlaces(input: string): Promise<RidePlaceSuggestionsState> {
+  const query = input.trim();
+  if (query.length < 3 || query.length > 120) return { status: "success", places: [] };
+
+  try {
+    const places = await suggestPlaces(query);
+    return { status: "success", places };
+  } catch (error) {
+    if (error instanceof GoogleMapsError) {
+      return { status: "error", message: error.message };
+    }
+    throw error;
+  }
+}
+
+export async function resolveRidePlace(
+  placeId: string,
+): Promise<
+  | { status: "success"; address: string; latitude: number; longitude: number }
+  | { status: "error"; message: string }
+> {
+  const id = placeId.trim();
+  if (!id || id.length > 500) {
+    return { status: "error", message: "Choose a valid suggested place." };
+  }
+
+  try {
+    const place = await resolvePlace(id);
+    return {
+      status: "success",
+      address: place.formattedAddress,
+      latitude: place.latitude,
+      longitude: place.longitude,
+    };
+  } catch (error) {
+    if (error instanceof GoogleMapsError) {
+      return { status: "error", message: error.message };
+    }
+    throw error;
+  }
+}
+
+export async function resolveRideAddress(
+  input: string,
+): Promise<
+  | { status: "success"; address: string; latitude: number; longitude: number }
+  | { status: "error"; message: string }
+> {
+  const address = input.trim();
+  if (address.length < 5 || address.length > 250) {
+    return { status: "error", message: "Enter a full street address between 5 and 250 characters." };
+  }
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims.sub) {
+    return { status: "error", message: "Sign in to confirm an exact street address." };
+  }
+
+  try {
+    const resolved = await resolveAddress(address);
+    return {
+      status: "success",
+      address: resolved.formattedAddress,
+      latitude: resolved.latitude,
+      longitude: resolved.longitude,
     };
   } catch (error) {
     if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
@@ -162,7 +579,7 @@ export async function getAvailableRides(params?: {
     throw new Error("A valid search time is required.");
   }
   const supabase = await createClient();
-  let query = supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, price_per_seat_cents, route_distance_meters, notes, profiles!driver_id(id, full_name), vehicles(id, make, model, year, colour)`).eq("status", "scheduled").gt("available_seats", 0).gte("departure_time", asOf).order("departure_time", { ascending: true });
+  let query = supabase.from("rides").select(`id, origin_address, destination_address, departure_time, available_seats, price_per_seat, price_per_seat_cents, route_distance_meters, notes, profiles!driver_id(id, full_name), vehicles!inner(id, make, model, year, colour, registration_number, is_active)`).eq("status", "scheduled").gt("available_seats", 0).gte("departure_time", asOf).eq("vehicles.is_active", true).order("departure_time", { ascending: true });
   if (params?.origin) query = query.ilike("origin_address", `%${params.origin}%`);
   if (params?.destination) query = query.ilike("destination_address", `%${params.destination}%`);
   if (params?.seats) query = query.gte("available_seats", params.seats);
@@ -194,7 +611,28 @@ export async function getAvailableRides(params?: {
   }
 
   const rides = data ?? [];
-  if (!params?.time) return rides;
+  const driverIds = [...new Set(rides.map((ride) => {
+    const profile = Array.isArray(ride.profiles) ? ride.profiles[0] : ride.profiles;
+    return profile?.id;
+  }).filter((id): id is string => typeof id === "string"))];
+  const ratingResults = await Promise.all(driverIds.map(async (driverId) => {
+    const { data: summary, error: summaryError } = await supabase.rpc("get_driver_rating", { driver_uuid: driverId });
+    if (summaryError) throw new Error("Could not load driver rating summaries.");
+    const result = summary?.[0];
+    return [driverId, {
+      average: Number(result?.average_rating) || 3.5,
+      count: Number(result?.total_reviews) || 0,
+    }] as const;
+  }));
+  const ratingByDriver = new Map(ratingResults);
+  const ratedRides = rides.map((ride) => {
+    const profile = Array.isArray(ride.profiles) ? ride.profiles[0] : ride.profiles;
+    return {
+      ...ride,
+      driverRatingSummary: profile ? ratingByDriver.get(profile.id) ?? { average: 3.5, count: 0 } : { average: 3.5, count: 0 },
+    };
+  });
+  if (!params?.time) return ratedRides;
 
   const formatTime = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Africa/Johannesburg",
@@ -214,7 +652,7 @@ export async function getAvailableRides(params?: {
     return [];
   }
   const targetMinutes = targetHour * 60 + targetMinute;
-  return rides.filter((ride) => {
+  return ratedRides.filter((ride) => {
     const timeParts = formatTime.formatToParts(new Date(ride.departure_time));
     const hours = Number(timeParts.find((part) => part.type === "hour")?.value);
     const minutes = Number(timeParts.find((part) => part.type === "minute")?.value);
@@ -306,7 +744,20 @@ export async function createRide(_prev: RideState, formData: FormData): Promise<
     route_distance_meters: pricing.distanceMeters,
     notes,
   });
-  if (error) return { status: "error", message: "Could not publish ride. Try again." };
+  if (error) {
+    const complianceMessages = [
+      "Choose one of your active vehicles.",
+      "Upload an approved vehicle registration document before publishing rides.",
+      "Upload an approved, current licence disc before publishing rides.",
+      "Upload approved, current insurance documentation before publishing rides.",
+      "Upload either an approved roadworthy certificate from the last 12 months or an approved checklist dated within 30 days.",
+    ];
+    const complianceMessage = complianceMessages.find((message) => error.message.includes(message));
+    return {
+      status: "error",
+      message: complianceMessage ?? "Could not publish ride. Try again.",
+    };
+  }
   revalidatePath("/account/driver/rides");
   redirect("/account/driver/rides");
 }
@@ -329,7 +780,15 @@ export async function startRide(rideId: string): Promise<RideState> {
     .select("id")
     .maybeSingle();
 
-  if (error) return { status: "error", message: "Could not start this ride. Try again." };
+  if (error) {
+    if (error.message.includes("Verify all accepted riders")) {
+      return {
+        status: "error",
+        message: "Ask each accepted rider for their six-digit pickup PIN and verify it before starting the trip.",
+      };
+    }
+    return { status: "error", message: "Could not start this ride. Try again." };
+  }
   if (!data) return { status: "error", message: "This ride is no longer scheduled." };
   revalidateRidePages(rideId);
   return { status: "success", message: "Ride started. Location sharing is available if you opt in." };
@@ -405,12 +864,12 @@ export async function requestToJoinRide(
     return { status: "error", errors: { notes: "Use 500 characters or fewer." } };
   }
 
-  let pickupCoordinates: Coordinates;
-  let dropoffCoordinates: Coordinates;
+  let pickup: Awaited<ReturnType<typeof resolveAddress>>;
+  let dropoff: Awaited<ReturnType<typeof resolveAddress>>;
   try {
-    [pickupCoordinates, dropoffCoordinates] = await Promise.all([
-      geocodeAddress(cleanPickup),
-      geocodeAddress(cleanDropoff),
+    [pickup, dropoff] = await Promise.all([
+      resolveAddress(cleanPickup),
+      resolveAddress(cleanDropoff),
     ]);
   } catch (error) {
     if (error instanceof GoogleMapsError) return { status: "error", message: error.message };
@@ -420,16 +879,22 @@ export async function requestToJoinRide(
   const { data, error } = await supabase.rpc("request_to_join_ride", {
     target_ride_id: rideId,
     requested_seats: seats,
-    requested_pickup_address: cleanPickup,
-    requested_dropoff_address: cleanDropoff,
-    requested_pickup_lat: pickupCoordinates.latitude,
-    requested_pickup_lng: pickupCoordinates.longitude,
-    requested_dropoff_lat: dropoffCoordinates.latitude,
-    requested_dropoff_lng: dropoffCoordinates.longitude,
+    requested_pickup_address: pickup.formattedAddress,
+    requested_dropoff_address: dropoff.formattedAddress,
+    requested_pickup_lat: pickup.latitude,
+    requested_pickup_lng: pickup.longitude,
+    requested_dropoff_lat: dropoff.latitude,
+    requested_dropoff_lng: dropoff.longitude,
     requested_notes: cleanNotes || null,
   });
   if (error) {
     if (error.code === "23505") return { status: "error", message: "You already requested this ride." };
+    if (error.code === "42501" && error.message.includes("This driver is not currently accepting ride requests.")) {
+      return { status: "error", message: "This driver's account is not currently accepting new ride requests." };
+    }
+    if (error.message.includes("This vehicle does not have current approved compliance documents.")) {
+      return { status: "error", message: "The driver's vehicle needs current administrator-approved safety documents before it can accept requests." };
+    }
     return { status: "error", message: "Could not send request. Try again." };
   }
   if (data === "not_found") return { status: "error", message: "Ride not found." };

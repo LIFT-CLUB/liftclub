@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { acceptRequest, rejectRequest } from "@/lib/driver/actions";
 import { completeRide, startRide, type RideState } from "@/lib/rides/actions";
@@ -10,8 +11,11 @@ import { MapPinIcon, ClockIcon, CarIcon, BanknoteIcon, UserIcon, CheckIcon, XIco
 import { LiveLocationSharing } from "@/app/account/_components/live-location-sharing";
 import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
 import { BookingConversation } from "@/app/account/_components/booking-conversation";
+import { BookingCall } from "@/app/account/_components/booking-call";
+import { PickupPinEntry } from "./pickup-pin-entry";
 import type { TrustedContact } from "@/lib/safety/actions";
 import { formatRand } from "@/lib/pricing";
+import { RiderRatingForm } from "./rider-rating-form";
 
 type Ride = {
   id: string;
@@ -50,6 +54,8 @@ type OptimizedStop = {
 
 type Request = {
   id: string;
+  rider_id: string;
+  recurring_series_id: string | null;
   seats_requested: number;
   pickup_address: string | null;
   pickup_lat: number | null;
@@ -64,6 +70,11 @@ type Request = {
     id: string;
     full_name: string;
   }[] | null;
+  ratingRevealed: boolean;
+  riderRating: { rating: number; tags: string[]; review: string | null } | null;
+  driverRating: { rating: number; tags: string[]; review: string | null } | null;
+  riderRatingSummary: { average: number; count: number };
+  paymentStatus: "pending" | "paid" | "failed" | "abandoned" | "refunded" | "cash_pending" | "cash_paid" | null;
 };
 
 type Props = {
@@ -71,6 +82,7 @@ type Props = {
   requests: Request[];
   optimizedStops: OptimizedStop[];
   stopOrderError: string | null;
+  mapsDemoMode: boolean;
   contacts: TrustedContact[];
   currentUserId: string;
 };
@@ -80,6 +92,7 @@ export function TripDetails({
   requests,
   optimizedStops,
   stopOrderError,
+  mapsDemoMode,
   contacts,
   currentUserId,
 }: Props) {
@@ -94,6 +107,7 @@ export function TripDetails({
   const pendingRequests = localRequests.filter((r) => r.status === "pending");
   const acceptedRequests = localRequests.filter((r) => r.status === "accepted");
   const rejectedRequests = localRequests.filter((r) => r.status === "rejected");
+  const completedRequests = localRequests.filter((r) => r.status === "completed");
 
   async function handleStart() {
     const result = await startRide(ride.id);
@@ -132,6 +146,32 @@ export function TripDetails({
       setLocalRequests((prev) =>
         prev.map((r) => (r.status === "accepted" ? { ...r, status: "completed" } : r))
       );
+    }
+  }
+
+  async function handleConfirmCash(requestId: string) {
+    try {
+      const response = await fetch("/api/payments/cash/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId: requestId }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error || "Could not confirm the cash payment.");
+      }
+      setLocalRequests((prev) =>
+        prev.map((request) =>
+          request.id === requestId ? { ...request, paymentStatus: "cash_paid" } : request
+        )
+      );
+      setActionState({ status: "success", message: "Cash payment confirmed." });
+      router.refresh();
+    } catch (error) {
+      setActionState({
+        status: "error",
+        message: error instanceof Error ? error.message : "Could not confirm the cash payment.",
+      });
     }
   }
 
@@ -245,15 +285,31 @@ export function TripDetails({
         )}
       </div>
 
-      {rideStatus === "in_progress" && (
-        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} />
+      {(rideStatus === "scheduled" || rideStatus === "in_progress") && acceptedRequests.length > 0 && (
+        <LiveLocationSharing
+          rideId={ride.id}
+          currentUserId={currentUserId}
+          driverId={ride.profiles?.[0]?.id ?? currentUserId}
+          pickupLocations={acceptedRequests.flatMap((request) =>
+            request.pickup_address && request.pickup_lat !== null && request.pickup_lng !== null
+              ? [{
+                  label: request.profiles?.[0]?.full_name || "Passenger",
+                  address: request.pickup_address,
+                  latitude: request.pickup_lat,
+                  longitude: request.pickup_lng,
+                }]
+              : []
+          )}
+        />
       )}
 
       {acceptedRequests.length > 0 && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
           <h2 className="text-lg font-semibold text-slate-900">Passenger stop order</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Stops are ordered by driving time, with each passenger picked up before their drop-off.
+            {mapsDemoMode
+              ? "The no-cost Demo Key lists stops in passenger-request order. Confirm the sequence before departure."
+              : "Stops are ordered by driving time, with each passenger picked up before their drop-off."}
           </p>
           {stopOrderError ? (
             <Alert tone="error">{stopOrderError}</Alert>
@@ -288,7 +344,7 @@ export function TripDetails({
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-slate-900">Requests</h2>
 
-        {pendingRequests.length === 0 && acceptedRequests.length === 0 && rejectedRequests.length === 0 && (
+        {pendingRequests.length === 0 && acceptedRequests.length === 0 && rejectedRequests.length === 0 && completedRequests.length === 0 && (
           <p className="mt-4 text-sm text-slate-500">No requests yet.</p>
         )}
 
@@ -311,8 +367,16 @@ export function TripDetails({
             <p className="text-sm font-medium text-emerald-700">Accepted ({acceptedRequests.length})</p>
             {acceptedRequests.map((request) => (
               <div key={request.id} className="space-y-3">
-                <RequestCard request={request} showStatus />
+                <RequestCard
+                  request={request}
+                  showStatus
+                  onConfirmCash={handleConfirmCash}
+                />
+                <PickupPinEntry bookingId={request.id} />
                 <BookingConversation bookingId={request.id} currentUserId={currentUserId} />
+                {(rideStatus === "scheduled" || rideStatus === "in_progress") && (
+                  <BookingCall bookingId={request.id} />
+                )}
               </div>
             ))}
           </div>
@@ -326,6 +390,40 @@ export function TripDetails({
             ))}
           </div>
         )}
+
+        {completedRequests.length > 0 && (
+          <div className="mt-6 space-y-4">
+            <p className="text-sm font-medium text-slate-700">Completed bookings ({completedRequests.length})</p>
+            {completedRequests.map((request) => (
+              <article key={request.id} className="space-y-3 rounded-xl border border-slate-200 p-4">
+                <RequestCard
+                  request={request}
+                  showStatus
+                  onConfirmCash={handleConfirmCash}
+                />
+                {request.riderRatingSummary.count > 0 && (
+                  <p className="text-sm text-slate-600">
+                    Passenger score: <strong>{request.riderRatingSummary.average.toFixed(1)}/5</strong>
+                    <span className="ml-1 text-xs text-slate-500">(Bayesian score, {request.riderRatingSummary.count} revealed ratings)</span>
+                  </p>
+                )}
+                {request.driverRating && (
+                  <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+                    <p className="font-medium">Passenger&apos;s rating of you: {request.driverRating.rating}/5</p>
+                    {request.driverRating.tags.length > 0 && <p className="mt-1">Tags: {request.driverRating.tags.join(", ")}</p>}
+                    {request.driverRating.review && <p className="mt-1">{request.driverRating.review}</p>}
+                  </div>
+                )}
+                <RiderRatingForm
+                  bookingId={request.id}
+                  riderName={request.profiles?.[0]?.full_name || "this passenger"}
+                  existingRating={request.riderRating}
+                  locked={request.ratingRevealed}
+                />
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -335,10 +433,11 @@ type RequestCardProps = {
   request: Request;
   onAccept?: (id: string) => void;
   onReject?: (id: string) => void;
+  onConfirmCash?: (id: string) => void;
   showStatus?: boolean;
 };
 
-function RequestCard({ request, onAccept, onReject, showStatus }: RequestCardProps) {
+function RequestCard({ request, onAccept, onReject, onConfirmCash, showStatus }: RequestCardProps) {
   return (
     <div className="flex items-start justify-between gap-4 rounded-xl border border-slate-200 p-4">
       <div className="flex items-start gap-3">
@@ -362,13 +461,37 @@ function RequestCard({ request, onAccept, onReject, showStatus }: RequestCardPro
         </div>
       </div>
 
-      {showStatus ? (
-        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${
-          request.status === "accepted" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"
-        }`}>
-          {request.status === "accepted" && <CheckIcon className="size-3" />}
-          {request.status}
-        </span>
+      {request.recurring_series_id ? (
+        <Link
+          href="/account/driver/recurring-requests"
+          className="shrink-0 rounded-lg border border-brand-200 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
+        >
+          Review series
+        </Link>
+      ) : showStatus ? (
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${
+            request.status === "accepted" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"
+          }`}>
+            {request.status === "accepted" && <CheckIcon className="size-3" />}
+            {request.status}
+          </span>
+          {request.paymentStatus === "cash_pending" && (
+            <button
+              type="button"
+              onClick={() => onConfirmCash?.(request.id)}
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+            >
+              Confirm cash received
+            </button>
+          )}
+          {request.paymentStatus === "cash_paid" && (
+            <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-700">Cash received</span>
+          )}
+          {request.paymentStatus === "paid" && (
+            <span className="rounded-full bg-brand-100 px-2 py-1 text-xs font-semibold text-brand-700">Paid online</span>
+          )}
+        </div>
       ) : (
         <div className="flex gap-2">
           <button

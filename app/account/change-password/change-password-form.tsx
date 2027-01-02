@@ -58,7 +58,7 @@ export function ChangePasswordForm({ returnTo }: { returnTo: string }) {
       <p className="text-center text-sm text-slate-600">
         Forgot your current password?{" "}
         <Link href="/forgot-password" className="font-semibold text-brand-700 underline underline-offset-2">
-          Reset it by email
+          Reset it with an email code
         </Link>
       </p>
     </form>

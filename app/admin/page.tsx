@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getProfileRole } from "@/lib/auth/access";
+import { connection } from "next/server";
+import { getAppAdminStatus } from "@/lib/auth/access";
 import { getAdminDashboardStats } from "@/lib/admin/actions";
 import { createClient } from "@/lib/supabase/server";
+import { DashboardHeader } from "@/app/account/_components/dashboard-header";
 import { SiteFooter } from "@/app/_components/site-footer";
-import { SiteHeader } from "@/app/_components/site-header";
+import { InviteUserForm } from "./_components/invite-user-form";
 
 export const metadata: Metadata = {
   title: "Admin Dashboard | LiftClub",
@@ -14,6 +16,22 @@ export const metadata: Metadata = {
 export const instant = false;
 
 const dashboardLinks = [
+  {
+    href: "/admin/users",
+    title: "User Management",
+    description: "View all registered accounts and assign roles.",
+    stat: "totalUsers" as const,
+    statLabel: "users",
+    tone: "text-slate-700 bg-slate-100",
+  },
+  {
+    href: "/admin/announcements",
+    title: "Announcements",
+    description: "Publish platform updates to everyone or selected roles.",
+    stat: "totalUsers" as const,
+    statLabel: "users",
+    tone: "text-violet-700 bg-violet-100",
+  },
   {
     href: "/admin/driver-verification",
     title: "Driver verification",
@@ -24,10 +42,18 @@ const dashboardLinks = [
   },
   {
     href: "/admin/incidents",
-    title: "Safety reports",
+    title: "Complaints & safety",
     description: "Triage SOS alerts and manage reported incidents.",
     stat: "openIncidents" as const,
     statLabel: "open or reviewing",
+    tone: "text-red-700 bg-red-50",
+  },
+  {
+    href: "/admin/emergency-locations",
+    title: "Emergency locations",
+    description: "View live locations shared by users who requested emergency help.",
+    stat: "activeEmergencyShares" as const,
+    statLabel: "active",
     tone: "text-red-700 bg-red-50",
   },
   {
@@ -41,22 +67,23 @@ const dashboardLinks = [
 ];
 
 export default async function AdminDashboardPage() {
+  await connection();
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) redirect("/sign-in?next=/admin");
 
-  const { role, error } = await getProfileRole(supabase, userId);
+  const { isAdmin, error } = await getAppAdminStatus(supabase);
   if (error) throw new Error("Could not verify administrator access.");
-  if (role !== "admin") redirect("/account");
+  if (!isAdmin) redirect("/account");
 
   const stats = await getAdminDashboardStats();
 
   return (
     <>
-      <SiteHeader />
       <main id="main" className="flex-1 bg-canvas">
         <div className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-16">
+          <DashboardHeader role="admin" />
           <div className="mb-8">
             <p className="text-sm font-bold uppercase tracking-[0.14em] text-brand-700">
               LiftClub administration
@@ -69,12 +96,15 @@ export default async function AdminDashboardPage() {
             </p>
           </div>
 
-          <section aria-label="Platform overview" className="mb-8 grid gap-4 sm:grid-cols-2">
+          <section aria-label="Platform overview" className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <StatCard label="Registered accounts" value={stats.totalUsers} />
             <StatCard label="Drivers awaiting review" value={stats.pendingDrivers} />
+            <StatCard label="Open incidents" value={stats.openIncidents} />
+            <StatCard label="Unread notifications" value={stats.unreadNotifications} />
+            <StatCard label="Active emergency shares" value={stats.activeEmergencyShares} />
           </section>
 
-          <section aria-label="Administration work queues" className="grid gap-4 md:grid-cols-3">
+          <section aria-label="Administration work queues" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {dashboardLinks.map((item) => (
               <Link
                 key={item.href}
@@ -93,6 +123,13 @@ export default async function AdminDashboardPage() {
                 </span>
               </Link>
             ))}
+          </section>
+          <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <h2 className="text-lg font-bold text-slate-900">Invite a regular user</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Invitations create standard rider accounts only. Admin access is assigned separately by an existing owner.
+            </p>
+            <InviteUserForm />
           </section>
         </div>
       </main>

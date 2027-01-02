@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState } from "react";
 import { updatePassword, type FormState } from "@/lib/auth/actions";
 import { Alert, Field, PasswordRequirements, SubmitButton } from "../_components/form-ui";
@@ -13,12 +12,7 @@ export function ResetPasswordForm() {
     <form action={action} noValidate className="space-y-5">
       {state.message && (
         <Alert>
-          {state.message}{" "}
-          {state.message.includes("expired") && (
-            <Link href="/forgot-password" className="font-semibold underline underline-offset-2">
-              Request a new link
-            </Link>
-          )}
+          {state.message}
         </Alert>
       )}
       <Field

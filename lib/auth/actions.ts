@@ -28,9 +28,9 @@ async function siteOrigin() {
   return url.origin;
 }
 
-function logAuthFailure(action: string, error: { code?: string; status?: number; name?: string }) {
+function logAuthFailure(action: string, error: { code?: string; status?: number; name?: string; message?: string }) {
   console.error(
-    `[auth.${action}] Supabase request failed code=${error.code ?? "unknown"} status=${error.status ?? "unknown"} name=${error.name ?? "unknown"}`,
+    `[auth.${action}] Supabase request failed code=${error.code ?? "unknown"} status=${error.status ?? "unknown"} name=${error.name ?? "unknown"} message=${error.message ?? "unknown"}`,
   );
 }
 
@@ -59,6 +59,14 @@ function authErrorMessage(code: string | undefined, fallback: string) {
     default:
       return fallback;
   }
+}
+
+function signupErrorMessage(error: { code?: string; message?: string }) {
+  if (error.message?.toLowerCase().includes("error sending confirmation email")) {
+    return "We couldn't send your confirmation email. Please try again later. If this keeps happening, ask the LiftClub administrator to check the email delivery settings.";
+  }
+
+  return authErrorMessage(error.code, "We couldn't create your account. Please try again.");
 }
 
 export async function signUp(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -95,7 +103,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
 
   if (error) {
     logAuthFailure("signUp", error);
-    return { status: "error", message: authErrorMessage(error.code, "We couldn't create your account. Please try again."), values };
+    return { status: "error", message: signupErrorMessage(error), values };
   }
 
   if (data.session) redirect(dashboardPathForRole(role));
@@ -149,6 +157,37 @@ export async function resendConfirmation(_prev: FormState, formData: FormData): 
     return { status: "error", message: authErrorMessage(error.code, "We couldn't resend the email. Try again shortly."), email };
   }
   return { status: "sent", message: "Sent. Check your inbox and spam folder.", email };
+}
+
+export async function verifySignupOtp(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = text(formData, "email").toLowerCase();
+  const code = text(formData, "code");
+  const values = { email };
+  const errors: FormState["errors"] = {};
+
+  if (!EMAIL_PATTERN.test(email)) errors.email = "Enter a valid email address.";
+  if (!/^\d{6}$/.test(code)) errors.code = "Enter the 6-digit code from your email.";
+  if (Object.keys(errors).length) return { status: "error", errors, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: "signup" });
+  if (error) {
+    logAuthFailure("verifySignupOtp", error);
+    return {
+      status: "error",
+      message: authErrorMessage(error.code, "We couldn't verify that code. Request a new code and try again."),
+      values,
+    };
+  }
+  if (!data.user) {
+    return { status: "error", message: "We couldn't verify your account. Please try again.", values };
+  }
+
+  const { role, error: roleError } = await getProfileRole(supabase, data.user.id);
+  if (roleError) {
+    return { status: "error", message: "We couldn't verify your account type. Please try again.", values };
+  }
+  redirect(nextPathForRole(role, "/account"));
 }
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -286,19 +325,47 @@ export async function requestPasswordReset(_prev: FormState, formData: FormData)
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${await siteOrigin()}/auth/confirm?next=/reset-password`,
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false },
   });
   if (error) {
     logAuthFailure("requestPasswordReset", error);
     return {
       status: "error",
-      message: authErrorMessage(error.code, "We couldn't send a reset link right now. Please try again shortly."),
+      message: authErrorMessage(error.code, "We couldn't send a reset code right now. Please try again shortly."),
       values: { email },
     };
   }
 
   return { status: "sent", email };
+}
+
+export async function verifyPasswordResetOtp(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = text(formData, "email").toLowerCase();
+  const code = text(formData, "code");
+  const values = { email };
+  const errors: FormState["errors"] = {};
+
+  if (!EMAIL_PATTERN.test(email)) errors.email = "Enter a valid email address.";
+  if (!/^\d{6}$/.test(code)) errors.code = "Enter the 6-digit code from your email.";
+  if (Object.keys(errors).length) return { status: "error", errors, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: "email" });
+  if (error) {
+    logAuthFailure("verifyPasswordResetOtp", error);
+    return {
+      status: "error",
+      message: authErrorMessage(error.code, "We couldn't verify that code. Request a new one and try again."),
+      values,
+    };
+  }
+  if (!data.session) {
+    return { status: "error", message: "We couldn't verify your identity. Please try again.", values };
+  }
+
+  redirect("/reset-password");
 }
 
 export async function updatePassword(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -347,6 +414,17 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
   });
   if (verifyError) {
     return { status: "error", errors: { currentPassword: "That current password is incorrect." } };
+  }
+
+  const { error: samePasswordError } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+  if (!samePasswordError) {
+    return {
+      status: "error",
+      errors: { password: "Choose a different password from the one you are currently using." },
+    };
   }
 
   const { error: updateError } = await supabase.auth.updateUser({ password });

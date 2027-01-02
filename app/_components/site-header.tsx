@@ -10,8 +10,8 @@ const nav = [
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-5 sm:px-8">
+    <header className="sticky top-3 z-40 mx-auto w-[calc(100%-1.5rem)] max-w-7xl rounded-2xl border border-white/80 bg-white/70 shadow-lg shadow-slate-900/5 backdrop-blur-2xl">
+      <div className="flex h-16 items-center justify-between gap-6 px-4 sm:px-7">
         <Logo />
 
         <nav aria-label="Main" className="hidden md:block">

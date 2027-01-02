@@ -7,15 +7,20 @@ import { submitRefundRequest, type RefundState } from "@/lib/rider/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { MapPinIcon, ClockIcon, BanknoteIcon, UserIcon, XIcon } from "@/app/_components/icons";
 import { BookingConversation } from "@/app/account/_components/booking-conversation";
+import { BookingCall } from "@/app/account/_components/booking-call";
 import { LiveLocationSharing } from "@/app/account/_components/live-location-sharing";
 import { TripSafetyTools } from "@/app/account/_components/trip-safety-tools";
 import type { TrustedContact } from "@/lib/safety/actions";
 import { formatRand } from "@/lib/pricing";
+import { RatingForm } from "./rating-form";
+import { PaystackPaymentButton } from "./paystack-payment-button";
 
 type Booking = {
   id: string;
   seats_requested: number;
   pickup_address: string | null;
+  pickup_lat: number | null;
+  pickup_lng: number | null;
   dropoff_address: string | null;
   notes: string | null;
   status: string;
@@ -55,12 +60,27 @@ type RefundRequest = {
 
 type Props = {
   booking: Booking;
+  pickupCode: string | null;
   refundRequest: RefundRequest;
   contacts: TrustedContact[];
   currentUserId: string;
+  existingRating: { rating: number; tags: string[]; review: string | null } | null;
+  ratingRevealed: boolean;
+  driverRating: { rating: number; tags: string[]; review: string | null } | null;
+  paymentStatus: "pending" | "paid" | "failed" | "abandoned" | "refunded" | "cash_pending" | "cash_paid" | null;
 };
 
-export function BookingDetails({ booking, refundRequest, contacts, currentUserId }: Props) {
+export function BookingDetails({
+  booking,
+  pickupCode,
+  refundRequest,
+  contacts,
+  currentUserId,
+  existingRating,
+  ratingRevealed,
+  driverRating,
+  paymentStatus,
+}: Props) {
   const ride = booking.rides?.[0];
 
   const [actionState, setActionState] = useState<BookingState | null>(null);
@@ -78,7 +98,35 @@ export function BookingDetails({ booking, refundRequest, contacts, currentUserId
     );
   }
 
+  const driverId = ride.profiles?.[0]?.id;
   const departure = new Date(ride.departure_time);
+
+  function shareRideOnWhatsApp(rideDetails: NonNullable<Booking["rides"]>[number]) {
+    const vehicle = rideDetails.vehicles?.[0];
+    const details = [
+      "LiftClub ride details",
+      `Booking reference: ${booking.id.slice(0, 8).toUpperCase()}`,
+      `Status: ${bookingStatus}`,
+      `Driver: ${rideDetails.profiles?.[0]?.full_name || "Not listed"}`,
+      `Route: ${rideDetails.origin_address} to ${rideDetails.destination_address}`,
+      `Departure: ${departure.toLocaleString()}`,
+      booking.pickup_address && `Pickup: ${booking.pickup_address}`,
+      booking.dropoff_address && `Drop-off: ${booking.dropoff_address}`,
+      booking.notes && `Your note: ${booking.notes}`,
+      rideDetails.notes && `Driver's note: ${rideDetails.notes}`,
+      `Seats: ${booking.seats_requested}`,
+      `Total: ${formatRand(rideDetails.price_per_seat_cents * booking.seats_requested)}`,
+      vehicle && `Vehicle: ${vehicle.year} ${vehicle.make} ${vehicle.model}, ${vehicle.colour}, registration ${vehicle.registration_number}`,
+      `LiftClub: ${window.location.origin}`,
+    ].filter((line): line is string => Boolean(line));
+
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(details.join("\n"))}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  }
+
   const isPast = departure < new Date();
   const isCancelled = bookingStatus === "cancelled" || ride.status === "cancelled";
   const isCompleted = bookingStatus === "completed" || ride.status === "completed";
@@ -159,6 +207,22 @@ export function BookingDetails({ booking, refundRequest, contacts, currentUserId
             </div>
           </div>
 
+          {bookingStatus === "accepted" && ride.status === "scheduled" && (
+            <div className="mt-5 flex flex-col items-start gap-2 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Ride payment</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Secure checkout is processed by Paystack.
+                </p>
+              </div>
+              <PaystackPaymentButton
+                bookingId={booking.id}
+                amountLabel={formatRand(ride.price_per_seat_cents * booking.seats_requested)}
+                paymentStatus={paymentStatus}
+              />
+            </div>
+          )}
+
           <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-3">
             <UserIcon className="size-5 text-slate-500" />
             <div>
@@ -183,6 +247,7 @@ export function BookingDetails({ booking, refundRequest, contacts, currentUserId
               {ride.vehicles[0].year} {ride.vehicles[0].make} {ride.vehicles[0].model}
             </p>
             <p className="text-sm text-slate-600">{ride.vehicles[0].colour} | {ride.vehicles[0].registration_number}</p>
+            <p className="mt-2 text-xs font-medium text-amber-800">Before boarding, confirm the vehicle and registration plate match this booking.</p>
           </div>
         )}
 
@@ -199,20 +264,62 @@ export function BookingDetails({ booking, refundRequest, contacts, currentUserId
             <p className="mt-1 text-slate-700">{booking.pickup_address}</p>
           </div>
         )}
+        {bookingStatus === "accepted" && pickupCode && (
+          <section className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <h2 className="text-sm font-semibold text-slate-900">Your pickup verification PIN</h2>
+            <p className="mt-1 text-sm text-slate-700">
+              Share this six-digit code with your driver when you meet. The driver must verify it before starting the trip.
+            </p>
+            <p className="mt-2 text-2xl font-bold tracking-[0.35em] text-slate-900" aria-label={`Pickup PIN ${pickupCode}`}>
+              {pickupCode}
+            </p>
+          </section>
+        )}
         {booking.dropoff_address && (
           <div className="mt-4">
             <p className="text-sm text-slate-500">Drop-off Location</p>
             <p className="mt-1 text-slate-700">{booking.dropoff_address}</p>
           </div>
         )}
+        <div className="mt-6 border-t border-slate-100 pt-4">
+          <button
+            type="button"
+            onClick={() => shareRideOnWhatsApp(ride)}
+            className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
+            Share ride details on WhatsApp
+          </button>
+          <p className="mt-2 text-xs text-slate-500">
+            The WhatsApp message includes the route, schedule, addresses, fare, vehicle, and any booking notes.
+          </p>
+        </div>
       </div>
 
-      {ride.status === "in_progress" && bookingStatus === "accepted" && (
-        <LiveLocationSharing rideId={ride.id} currentUserId={currentUserId} />
+      {(ride.status === "scheduled" || ride.status === "in_progress")
+        && bookingStatus === "accepted"
+        && driverId && (
+        <LiveLocationSharing
+          rideId={ride.id}
+          currentUserId={currentUserId}
+          driverId={driverId}
+          pickupLocation={
+            booking.pickup_address && booking.pickup_lat !== null && booking.pickup_lng !== null
+              ? {
+                  address: booking.pickup_address,
+                  latitude: booking.pickup_lat,
+                  longitude: booking.pickup_lng,
+                  label: "Your pickup",
+                }
+              : undefined
+          }
+        />
       )}
 
       {(bookingStatus === "accepted" || bookingStatus === "completed") && (
         <BookingConversation bookingId={booking.id} currentUserId={currentUserId} />
+      )}
+      {bookingStatus === "accepted" && (ride.status === "scheduled" || ride.status === "in_progress") && (
+        <BookingCall bookingId={booking.id} />
       )}
 
       <TripSafetyTools
@@ -223,6 +330,25 @@ export function BookingDetails({ booking, refundRequest, contacts, currentUserId
         departureTime={ride.departure_time}
         contacts={contacts}
       />
+
+      {booking.status === "completed" && ride.status === "completed" && (
+        <>
+          <RatingForm
+            bookingId={booking.id}
+            driverName={ride.profiles?.[0]?.full_name || "your driver"}
+            existingRating={existingRating}
+            locked={ratingRevealed}
+          />
+          {driverRating && (
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+              <h2 className="text-lg font-semibold text-slate-900">Your driver&apos;s rating of you</h2>
+              <p className="mt-2 text-sm text-slate-600">{driverRating.rating}/5 stars</p>
+              {driverRating.tags.length > 0 && <p className="mt-1 text-sm text-slate-600">Tags: {driverRating.tags.join(", ")}</p>}
+              {driverRating.review && <p className="mt-3 text-sm text-slate-700">{driverRating.review}</p>}
+            </section>
+          )}
+        </>
+      )}
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-slate-900">Notes for the Driver</h2>

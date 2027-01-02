@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Choose a new password | LiftClub",
 };
 
-// Reached from the reset email via /auth/confirm, which signs the user in first.
+// Reached after a verified email OTP signs the user in.
 export default function ResetPasswordPage() {
   return (
     <AuthCard title="Choose a new password" intro="You'll stay signed in after you save it.">
