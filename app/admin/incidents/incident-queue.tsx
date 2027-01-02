@@ -10,11 +10,11 @@ export function IncidentQueue({ incidents }: { incidents: AdminIncidentRecord[] 
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Safety reports</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Complaints and safety reports</h1>
         <p className="mt-2 text-slate-600">Only administrators can view and update these reports.</p>
       </div>
       {incidents.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600">No safety reports have been submitted.</p>
+        <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600">No complaints or safety reports have been submitted.</p>
       ) : (
         <div className="space-y-4">
           {incidents.map((incident) => <IncidentCard key={incident.id} incident={incident} />)}
@@ -45,7 +45,7 @@ function IncidentCard({ incident }: { incident: AdminIncidentRecord }) {
     <article className="rounded-3xl border border-slate-200 bg-white p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-semibold capitalize text-slate-900">{incident.category.replaceAll("_", " ")}</h2>
+          <h2 className="font-semibold capitalize text-slate-900">{formatIncidentCategory(incident.category)}</h2>
           <p className="mt-1 text-sm text-slate-600">Reported by {incident.reporter_name || "LiftClub user"}</p>
           <time className="text-xs text-slate-400" dateTime={incident.created_at}>{new Date(incident.created_at).toLocaleString()}</time>
         </div>
@@ -65,4 +65,10 @@ function IncidentCard({ incident }: { incident: AdminIncidentRecord }) {
       {message && <p role="status" className="mt-2 text-sm text-slate-600">{message}</p>}
     </article>
   );
+}
+
+function formatIncidentCategory(category: string) {
+  if (category === "customer_complaint") return "Customer complaint";
+  if (category === "driver_complaint") return "Driver complaint";
+  return category.replaceAll("_", " ");
 }

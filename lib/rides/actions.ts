@@ -889,6 +889,9 @@ export async function requestToJoinRide(
   });
   if (error) {
     if (error.code === "23505") return { status: "error", message: "You already requested this ride." };
+    if (error.code === "42501" && error.message.includes("This driver is not currently accepting ride requests.")) {
+      return { status: "error", message: "This driver's account is not currently accepting new ride requests." };
+    }
     if (error.message.includes("This vehicle does not have current approved compliance documents.")) {
       return { status: "error", message: "The driver's vehicle needs current administrator-approved safety documents before it can accept requests." };
     }

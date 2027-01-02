@@ -83,7 +83,12 @@ export function NotificationList({ notifications: initialNotifications, role, us
 
   function getHref(notification: UserNotification) {
     if (notification.notification_type === "safety_report" && role === "admin") return "/admin/incidents";
+    if (notification.notification_type === "emergency_location" && role === "admin") return "/admin/emergency-locations";
     if (notification.notification_type === "driver_verification" && role === "driver") return "/account/driver";
+    if (
+      ["driver_warning", "driver_status"].includes(notification.notification_type)
+      && role === "driver"
+    ) return "/account/driver";
     if (role === "driver" && notification.ride_id) return `/account/driver/rides/${notification.ride_id}`;
     if (notification.booking_id && role === "rider") return `/account/rides/${notification.booking_id}`;
     return null;
@@ -97,7 +102,7 @@ export function NotificationList({ notifications: initialNotifications, role, us
 
   const visibleNotifications = notifications.filter((notification) => {
     if (role === "admin") {
-      return ["safety_report", "driver_verification", "announcement", "booking_update"].includes(notification.notification_type);
+      return ["safety_report", "driver_verification", "announcement", "booking_update", "emergency_location"].includes(notification.notification_type);
     }
     if (role === "driver") {
       return notification.notification_type !== "safety_report";
@@ -107,7 +112,7 @@ export function NotificationList({ notifications: initialNotifications, role, us
 
   const approvalNotifications = role === "admin"
     ? visibleNotifications.filter((notification) =>
-        ["safety_report", "driver_verification"].includes(notification.notification_type)
+        ["safety_report", "driver_verification", "emergency_location"].includes(notification.notification_type)
       )
     : [];
   const tripNotifications = role === "admin"

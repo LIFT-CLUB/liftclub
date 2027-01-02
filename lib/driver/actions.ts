@@ -276,12 +276,28 @@ export async function acceptRequest(requestId: string): Promise<RequestState> {
   const { role, error: roleError } = await getProfileRole(supabase, userId);
   if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
   if (role !== "driver") return { status: "error", message: "Only driver accounts can respond to ride requests." };
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("driver_status")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profileError) return { status: "error", message: "Could not verify your driver status. Try again." };
+  if (profile?.driver_status !== "approved") {
+    return { status: "error", message: "Only approved drivers can accept new bookings." };
+  }
 
   const { data, error } = await supabase.rpc("respond_to_ride_request", {
     target_request_id: requestId,
     decision: "accept",
   });
-  if (error) return { status: "error", message: "Could not accept request. Refresh and try again." };
+  if (error) {
+    return {
+      status: "error",
+      message: error.code === "42501"
+        ? "Driver access is suspended or no longer approved. You cannot accept new bookings."
+        : "Could not accept request. Refresh and try again.",
+    };
+  }
   if (data === "series_required") return { status: "error", message: "Review this request from Recurring requests so the entire series is handled together." };
   if (data === "not_found") return { status: "error", message: "Request not found." };
   if (data === "not_your_ride") return { status: "error", message: "Not your ride." };
@@ -330,6 +346,17 @@ export async function respondToRecurringBooking(
   const { role, error: roleError } = await getProfileRole(supabase, userId);
   if (roleError) return { status: "error", message: "Could not verify your account type. Try again." };
   if (role !== "driver") return { status: "error", message: "Only drivers can respond to recurring requests." };
+  if (decision === "accept") {
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("driver_status")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError) return { status: "error", message: "Could not verify your driver status. Try again." };
+    if (profile?.driver_status !== "approved") {
+      return { status: "error", message: "Only approved drivers can accept new bookings." };
+    }
+  }
 
   const { data, error } = await supabase.rpc("respond_to_recurring_booking", {
     target_series_id: seriesId,
@@ -337,7 +364,12 @@ export async function respondToRecurringBooking(
   });
   if (error) {
     console.error(`[driver.respondToRecurringBooking] Supabase request failed code=${error.code}`);
-    return { status: "error", message: "Could not update this series. Refresh and try again." };
+    return {
+      status: "error",
+      message: error.code === "42501"
+        ? "Driver access is suspended or no longer approved. You cannot accept new bookings."
+        : "Could not update this series. Refresh and try again.",
+    };
   }
   if (data === "not_found") return { status: "error", message: "Recurring request not found." };
   if (data === "not_your_series") return { status: "error", message: "This series does not belong to you." };

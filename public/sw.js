@@ -1,4 +1,4 @@
-const CACHE_NAME = "liftclub-app-shell-v1";
+const CACHE_NAME = "liftclub-app-shell-v2";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/liftclub-icon-192.png", "/liftclub-mark.png"];
 
 self.addEventListener("install", (event) => {
@@ -39,15 +39,22 @@ self.addEventListener("fetch", (event) => {
   if (!isAppShellAsset) return;
 
   event.respondWith(
-    caches.match(event.request).then((cached) =>
-      cached ||
-      fetch(event.request).then((response) => {
+    (async () => {
+      try {
+        const response = await fetch(event.request);
         if (response.ok) {
-          const copy = response.clone();
-          void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          const cache = await caches.open(CACHE_NAME);
+          try {
+            await cache.put(event.request, response.clone());
+          } catch (error) {
+            console.error("[pwa] Failed to update the app asset cache.", error);
+          }
         }
         return response;
-      }),
-    ),
+      } catch (error) {
+        console.warn("[pwa] App asset network request failed; trying the offline cache.", error);
+        return (await caches.match(event.request)) || Response.error();
+      }
+    })(),
   );
 });

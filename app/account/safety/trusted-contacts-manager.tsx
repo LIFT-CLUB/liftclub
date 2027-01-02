@@ -1,27 +1,80 @@
 "use client";
 
 import { useActionState } from "react";
-import { addTrustedContact, removeTrustedContact, type SafetyIncident, type TrustedContact } from "@/lib/safety/actions";
+import {
+  addTrustedContact,
+  removeTrustedContact,
+  submitUserComplaint,
+  type SafetyIncident,
+  type TrustedContact,
+} from "@/lib/safety/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
 import { TrashIcon } from "@/app/_components/icons";
+import { EmergencyLocationSharing } from "@/app/account/_components/emergency-location-sharing";
 
 export function TrustedContactsManager({
   contacts,
   incidents,
+  userRole,
 }: {
   contacts: TrustedContact[];
   incidents: SafetyIncident[];
+  userRole: string;
 }) {
   const [state, action, isPending] = useActionState(addTrustedContact, {});
+  const [complaintState, complaintAction, isSubmittingComplaint] = useActionState(submitUserComplaint, {});
 
   return (
     <section className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Safety and trusted contacts</h1>
-        <p className="mt-2 text-slate-600">Save people you trust so you can choose to share trip details with them.</p>
+        <p className="mt-2 text-slate-600">
+          Save people you trust to draft trip details or an emergency location link when you choose to share them.
+        </p>
       </div>
 
       {state.message && <Alert tone={state.status === "success" ? "success" : "error"}>{state.message}</Alert>}
+
+      <EmergencyLocationSharing contacts={contacts} />
+
+      {(userRole === "rider" || userRole === "driver") && (
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+          <h2 className="text-lg font-semibold text-slate-900">Submit a complaint</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            This form is for customers and drivers. Describe what happened and include the trip date or route if it helps.
+            LiftClub administrators will review it.
+          </p>
+          {complaintState.message && (
+            <Alert tone={complaintState.status === "success" ? "success" : "error"}>
+              {complaintState.message}
+            </Alert>
+          )}
+          <form action={complaintAction} className="mt-4 space-y-3">
+            <label htmlFor="complaint-description" className="block text-sm font-medium text-slate-700">
+              Complaint details
+            </label>
+            <textarea
+              id="complaint-description"
+              name="description"
+              required
+              maxLength={2000}
+              rows={4}
+              className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+              placeholder="Explain what happened. Please do not include passwords or payment details."
+            />
+            {complaintState.errors?.description && (
+              <p className="text-sm text-red-600">{complaintState.errors.description}</p>
+            )}
+            <button
+              type="submit"
+              disabled={isSubmittingComplaint}
+              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+            >
+              {isSubmittingComplaint ? "Sending..." : "Send complaint"}
+            </button>
+          </form>
+        </div>
+      )}
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-slate-900">Add a trusted contact</h2>
@@ -57,15 +110,15 @@ export function TrustedContactsManager({
       </div>
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
-        <h2 className="text-lg font-semibold text-slate-900">Your safety reports</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Your reports and complaints</h2>
         {incidents.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-600">You have not sent a safety report.</p>
+          <p className="mt-3 text-sm text-slate-600">You have not sent a report or complaint.</p>
         ) : (
           <ul className="mt-4 divide-y divide-slate-100">
             {incidents.map((incident) => (
               <li key={incident.id} className="py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium capitalize text-slate-900">{incident.category.replaceAll("_", " ")}</p>
+                  <p className="font-medium capitalize text-slate-900">{formatIncidentCategory(incident.category)}</p>
                   <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium capitalize text-slate-600">{incident.status}</span>
                 </div>
                 <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{incident.description}</p>
@@ -85,6 +138,12 @@ export function TrustedContactsManager({
       </div>
     </section>
   );
+}
+
+function formatIncidentCategory(category: string) {
+  if (category === "customer_complaint") return "Customer complaint";
+  if (category === "driver_complaint") return "Driver complaint";
+  return category.replaceAll("_", " ");
 }
 
 function ContactRow({ contact }: { contact: TrustedContact }) {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { reportSafetyIncident, type SafetyActionState, type TrustedContact } from "@/lib/safety/actions";
 import { Alert } from "@/app/(auth)/_components/form-ui";
+import { EmergencyLocationSharing } from "./emergency-location-sharing";
 
 type Props = {
   rideId: string;
@@ -30,11 +31,15 @@ export function TripSafetyTools({ rideId, bookingId, origin, destination, depart
     <section className="rounded-3xl border border-red-200 bg-white p-6 sm:p-8">
       <h2 className="text-lg font-semibold text-slate-900">Trip safety</h2>
       <p className="mt-1 text-sm text-slate-600">
-        Call emergency services directly if you are in danger. The LiftClub SOS button sends an in-app report to administrators only.
+        Call emergency services directly if you are in danger. SOS reports and live location sharing are separate controls.
       </p>
       <div className="mt-4 flex flex-wrap gap-3">
         <a href="tel:112" className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Call emergency services (112)</a>
         <Link href="/account/safety" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Manage trusted contacts</Link>
+      </div>
+
+      <div className="mt-5">
+        <EmergencyLocationSharing contacts={contacts} />
       </div>
 
       {sosState.message && <Alert tone={sosState.status === "success" ? "success" : "error"}>{sosState.message}</Alert>}
@@ -87,7 +92,10 @@ export function TripSafetyTools({ rideId, bookingId, origin, destination, depart
       ) : (
         <p className="mt-4 text-sm text-slate-600">Add a trusted contact to share trip details by text.</p>
       )}
-      <p className="mt-4 text-xs text-slate-500">Sharing opens a message draft for you to review and send. LiftClub does not share live location or send SMS messages for you.</p>
+      <p className="mt-4 text-xs text-slate-500">
+        Trip-detail links open a message draft for you to review and send. LiftClub does not send SMS messages for you;
+        use the separate live-location control above when you need to share your current location.
+      </p>
     </section>
   );
 }

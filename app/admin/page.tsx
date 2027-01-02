@@ -42,10 +42,18 @@ const dashboardLinks = [
   },
   {
     href: "/admin/incidents",
-    title: "Safety reports",
+    title: "Complaints & safety",
     description: "Triage SOS alerts and manage reported incidents.",
     stat: "openIncidents" as const,
     statLabel: "open or reviewing",
+    tone: "text-red-700 bg-red-50",
+  },
+  {
+    href: "/admin/emergency-locations",
+    title: "Emergency locations",
+    description: "View live locations shared by users who requested emergency help.",
+    stat: "activeEmergencyShares" as const,
+    statLabel: "active",
     tone: "text-red-700 bg-red-50",
   },
   {
@@ -88,14 +96,15 @@ export default async function AdminDashboardPage() {
             </p>
           </div>
 
-          <section aria-label="Platform overview" className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <section aria-label="Platform overview" className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <StatCard label="Registered accounts" value={stats.totalUsers} />
             <StatCard label="Drivers awaiting review" value={stats.pendingDrivers} />
             <StatCard label="Open incidents" value={stats.openIncidents} />
             <StatCard label="Unread notifications" value={stats.unreadNotifications} />
+            <StatCard label="Active emergency shares" value={stats.activeEmergencyShares} />
           </section>
 
-          <section aria-label="Administration work queues" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <section aria-label="Administration work queues" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {dashboardLinks.map((item) => (
               <Link
                 key={item.href}

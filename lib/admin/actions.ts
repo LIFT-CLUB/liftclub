@@ -75,6 +75,7 @@ export type AdminDashboardStats = {
   pendingDrivers: number;
   openIncidents: number;
   unreadNotifications: number;
+  activeEmergencyShares: number;
 };
 
 export type AnnouncementRecord = {
@@ -98,6 +99,19 @@ export type UserRecord = {
   driver_status: string | null;
   created_at: string;
   last_sign_in_at: string | null;
+  warning_count: number;
+  last_warning_at: string | null;
+  warning_history: Array<{ message: string; created_at: string }>;
+};
+
+export type EmergencyLocationRecord = {
+  id: string;
+  user_id: string;
+  full_name: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  location_updated_at: string;
+  started_at: string;
 };
 
 async function getAdminClient() {
@@ -114,7 +128,7 @@ async function getAdminClient() {
 
 export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
   const { supabase, userId } = await getAdminClient();
-  const [users, drivers, incidents, notifications] = await Promise.all([
+  const [users, drivers, incidents, notifications, emergencyShares] = await Promise.all([
     supabase.from("profiles").select("id", { count: "exact", head: true }),
     supabase
       .from("profiles")
@@ -130,18 +144,24 @@ export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
       .is("read_at", null),
+    supabase
+      .from("emergency_location_shares")
+      .select("id", { count: "exact", head: true })
+      .is("ended_at", null),
   ]);
 
   if (users.error) throw new Error("Could not load the user total.");
   if (drivers.error) throw new Error("Could not load the pending driver total.");
   if (incidents.error) throw new Error("Could not load the open incident total.");
   if (notifications.error) throw new Error("Could not load the unread notification total.");
+  if (emergencyShares.error) throw new Error("Could not load active emergency location shares.");
 
   return {
     totalUsers: users.count ?? 0,
     pendingDrivers: drivers.count ?? 0,
     openIncidents: incidents.count ?? 0,
     unreadNotifications: notifications.count ?? 0,
+    activeEmergencyShares: emergencyShares.count ?? 0,
   };
 }
 
@@ -428,6 +448,33 @@ export async function getAllUsers(): Promise<UserRecord[]> {
     .order("created_at", { ascending: false });
 
   if (profilesError) throw new Error("Could not load user profiles.");
+  const driverIds = (profiles ?? []).filter((profile) => profile.role === "driver").map((profile) => profile.id);
+  const warningsByDriver = new Map<string, {
+    count: number;
+    latest: string | null;
+    history: Array<{ message: string; created_at: string }>;
+  }>();
+  if (driverIds.length > 0) {
+    const { data: warnings, error: warningsError } = await supabase
+      .from("driver_warnings")
+      .select("driver_id, message, created_at")
+      .in("driver_id", driverIds)
+      .order("created_at", { ascending: false });
+    if (warningsError) throw new Error("Could not load driver warning history.");
+    for (const warning of warnings ?? []) {
+      const current = warningsByDriver.get(warning.driver_id) ?? {
+        count: 0,
+        latest: null,
+        history: [],
+      };
+      current.count += 1;
+      current.latest ??= warning.created_at;
+      if (current.history.length < 5) {
+        current.history.push({ message: warning.message, created_at: warning.created_at });
+      }
+      warningsByDriver.set(warning.driver_id, current);
+    }
+  }
 
   const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -440,6 +487,9 @@ export async function getAllUsers(): Promise<UserRecord[]> {
       driver_status: profile.driver_status,
       created_at: profile.created_at,
       last_sign_in_at: null,
+      warning_count: warningsByDriver.get(profile.id)?.count ?? 0,
+      last_warning_at: warningsByDriver.get(profile.id)?.latest ?? null,
+      warning_history: warningsByDriver.get(profile.id)?.history ?? [],
     }));
   }
 
@@ -461,7 +511,106 @@ export async function getAllUsers(): Promise<UserRecord[]> {
     driver_status: profile.driver_status,
     created_at: profile.created_at,
     last_sign_in_at: lastSignInById.get(profile.id) ?? null,
+    warning_count: warningsByDriver.get(profile.id)?.count ?? 0,
+    last_warning_at: warningsByDriver.get(profile.id)?.latest ?? null,
+    warning_history: warningsByDriver.get(profile.id)?.history ?? [],
   }));
+}
+
+export async function sendDriverWarning(
+  driverId: string,
+  message: string,
+): Promise<AdminActionState> {
+  if (!isUuid(driverId)) return { status: "error", message: "Invalid driver account." };
+  const warningMessage = message.trim();
+  if (!warningMessage || warningMessage.length > 1000) {
+    return { status: "error", message: "Enter a warning of 1 to 1,000 characters." };
+  }
+
+  const { supabase } = await getAdminClient();
+  const { error } = await supabase.rpc("admin_send_driver_warning", {
+    target_driver_id: driverId,
+    warning_message: warningMessage,
+  });
+  if (error) {
+    console.error(`[admin.sendDriverWarning] Supabase request failed code=${error.code ?? "unknown"}`);
+    return {
+      status: "error",
+      message: error.code === "PGRST202" || error.code === "42883"
+        ? "Driver warnings are not enabled in the database yet. Apply migration 0041_emergency_safety_driver_moderation.sql."
+        : "Could not send this warning. Please try again.",
+    };
+  }
+
+  revalidatePath("/admin/users");
+  revalidatePath("/account/notifications");
+  return { status: "success", message: "Warning sent to the driver." };
+}
+
+export async function setDriverSuspension(
+  driverId: string,
+  shouldSuspend: boolean,
+): Promise<AdminActionState> {
+  if (!isUuid(driverId)) return { status: "error", message: "Invalid driver account." };
+
+  const { supabase } = await getAdminClient();
+  const { data, error } = await supabase.rpc("admin_set_driver_suspension", {
+    target_driver_id: driverId,
+    should_suspend: shouldSuspend,
+  });
+  if (error) {
+    console.error(`[admin.setDriverSuspension] Supabase request failed code=${error.code ?? "unknown"}`);
+    return {
+      status: "error",
+      message: error.code === "PGRST202" || error.code === "42883"
+        ? "Driver suspension is not enabled in the database yet. Apply migration 0041_emergency_safety_driver_moderation.sql."
+        : "Could not update this driver's status. Please try again.",
+    };
+  }
+
+  if (data === "not_driver") return { status: "error", message: "This account is not a driver." };
+  if (data === "not_approved") return { status: "error", message: "Only an approved driver can be suspended." };
+  if (data === "not_suspended") return { status: "error", message: "This driver is not currently suspended." };
+  if (data !== (shouldSuspend ? "suspended" : "approved")) {
+    return { status: "error", message: "The driver status did not change. Refresh and try again." };
+  }
+
+  revalidatePath("/admin/users");
+  revalidatePath("/account/notifications");
+  revalidatePath("/account/driver");
+  return {
+    status: "success",
+    message: shouldSuspend
+      ? "Driver suspended. Existing rides and trip records were preserved."
+      : "Driver reinstated. Verification and vehicle compliance checks still apply.",
+  };
+}
+
+export async function getAdminEmergencyLocations(): Promise<EmergencyLocationRecord[]> {
+  const { supabase } = await getAdminClient();
+  const { data: shares, error: sharesError } = await supabase
+    .from("emergency_location_shares")
+    .select("id, user_id, latitude, longitude, location_updated_at, started_at")
+    .is("ended_at", null)
+    .order("location_updated_at", { ascending: false });
+  if (sharesError) throw new Error("Could not load active emergency locations.");
+  if (!shares?.length) return [];
+
+  const { data: profiles, error: profilesError } = await supabase
+    .from("profiles")
+    .select("id, full_name")
+    .in("id", shares.map((share) => share.user_id));
+  if (profilesError) throw new Error("Could not load emergency location account names.");
+
+  const nameById = new Map((profiles ?? []).map((profile) => [profile.id, profile.full_name]));
+  return shares.map((share) => ({
+    ...share,
+    full_name: nameById.get(share.user_id) ?? null,
+  }));
+}
+
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 export async function updateUserRole(

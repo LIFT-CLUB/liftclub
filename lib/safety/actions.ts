@@ -163,6 +163,40 @@ export async function reportSafetyIncident(
   return { status: "success", message: "Your report was sent to LiftClub administrators." };
 }
 
+export async function submitUserComplaint(
+  _previousState: SafetyActionState,
+  formData: FormData
+): Promise<SafetyActionState> {
+  const description = String(formData.get("description") ?? "").trim();
+  if (!description) {
+    return { status: "error", errors: { description: "Describe your complaint." } };
+  }
+  if (description.length > 2000) {
+    return { status: "error", errors: { description: "Use 2,000 characters or fewer." } };
+  }
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims.sub) {
+    return { status: "error", message: "Sign in to submit a complaint." };
+  }
+
+  const { error } = await supabase.rpc("submit_user_complaint", {
+    complaint_message: description,
+  });
+  if (error) {
+    return {
+      status: "error",
+      message: error.code === "42501"
+        ? "Only customer and driver accounts can submit a complaint."
+        : "Could not submit your complaint. Try again.",
+    };
+  }
+
+  revalidateSafetyPages();
+  return { status: "success", message: "Your complaint was sent to LiftClub administrators." };
+}
+
 function revalidateSafetyPages() {
   revalidatePath("/account/safety");
   revalidatePath("/admin/incidents");

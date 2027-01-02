@@ -41,7 +41,8 @@ export default async function AdminUsersPage() {
               User Management
             </h1>
             <p className="mt-1 text-slate-600">
-              View all registered accounts and assign roles.
+              Review accounts, send drivers in-app warnings, and reversibly suspend or reinstate approved drivers.
+              For non-urgent issues, send a warning first; suspension remains available for urgent safety cases.
             </p>
           </div>
 

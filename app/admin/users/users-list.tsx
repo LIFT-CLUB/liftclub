@@ -1,7 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { updateUserRole, type UserRecord, type AdminActionState } from "@/lib/admin/actions";
+import { useRouter } from "next/navigation";
+import {
+  sendDriverWarning,
+  setDriverSuspension,
+  updateUserRole,
+  type UserRecord,
+  type AdminActionState,
+} from "@/lib/admin/actions";
 
 type Props = {
   users: UserRecord[];
@@ -9,9 +16,12 @@ type Props = {
 };
 
 export function UsersList({ users, currentAdminId }: Props) {
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [userStates, setUserStates] = useState<Map<string, { loading?: boolean; message?: string; error?: boolean }>>(new Map());
+  const [warningUserId, setWarningUserId] = useState<string | null>(null);
+  const [warningDraft, setWarningDraft] = useState("");
 
   const filteredUsers = users.filter((user) => {
     const matchesSearch =
@@ -49,6 +59,39 @@ export function UsersList({ users, currentAdminId }: Props) {
         });
       }, 3000);
     }
+  }
+
+  async function handleSendWarning(userId: string) {
+    setUserStates((prev) => new Map(prev).set(userId, { loading: true }));
+    const result = await sendDriverWarning(userId, warningDraft);
+    setUserStates((prev) => new Map(prev).set(userId, {
+      loading: false,
+      message: result.message,
+      error: result.status === "error",
+    }));
+
+    if (result.status === "success") {
+      setWarningUserId(null);
+      setWarningDraft("");
+      router.refresh();
+    }
+  }
+
+  async function handleDriverSuspension(userId: string, shouldSuspend: boolean) {
+    const prompt = shouldSuspend
+      ? "Suspend this driver? Existing rides and trip records will be preserved."
+      : "Reinstate this driver?";
+    if (!window.confirm(prompt)) return;
+
+    setUserStates((prev) => new Map(prev).set(userId, { loading: true }));
+    const result: AdminActionState = await setDriverSuspension(userId, shouldSuspend);
+    setUserStates((prev) => new Map(prev).set(userId, {
+      loading: false,
+      message: result.message,
+      error: result.status === "error",
+    }));
+
+    if (result.status === "success") router.refresh();
   }
 
   function formatDate(dateString: string | null) {
@@ -156,6 +199,29 @@ export function UsersList({ users, currentAdminId }: Props) {
                       {user.role === "driver" && user.driver_status && (
                         <p className="mt-1 text-xs text-slate-500">{user.driver_status.replace("_", " ")}</p>
                       )}
+                      {user.role === "driver" && (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Warnings: {user.warning_count}
+                          {user.last_warning_at && ` · latest ${formatDate(user.last_warning_at)}`}
+                        </p>
+                      )}
+                      {user.role === "driver" && user.warning_history.length > 0 && (
+                        <details className="mt-2 max-w-xs">
+                          <summary className="cursor-pointer text-xs font-medium text-brand-700">
+                            View recent warning history
+                          </summary>
+                          <ul className="mt-2 space-y-2">
+                            {user.warning_history.map((warning, index) => (
+                              <li key={`${user.id}-${warning.created_at}-${index}`} className="rounded-lg bg-slate-50 p-2">
+                                <time className="block text-[11px] text-slate-500" dateTime={warning.created_at}>
+                                  {new Date(warning.created_at).toLocaleString("en-ZA")}
+                                </time>
+                                <p className="mt-1 whitespace-pre-wrap text-xs text-slate-700">{warning.message}</p>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
                     </td>
                     <td className="px-4 py-4 sm:px-6">
                       <div className="flex flex-col gap-2">
@@ -172,6 +238,77 @@ export function UsersList({ users, currentAdminId }: Props) {
                         </select>
                         {user.id === currentAdminId && (
                           <p className="text-xs text-slate-400">Your account</p>
+                        )}
+                        {user.role === "driver" && (
+                          <div className="mt-1 space-y-2">
+                            {warningUserId === user.id ? (
+                              <div className="space-y-2">
+                                <label htmlFor={`driver-warning-${user.id}`} className="block text-xs font-medium text-slate-600">
+                                  Warning message (1,000 characters maximum)
+                                </label>
+                                <textarea
+                                  id={`driver-warning-${user.id}`}
+                                  value={warningDraft}
+                                  onChange={(event) => setWarningDraft(event.target.value)}
+                                  maxLength={1000}
+                                  rows={3}
+                                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleSendWarning(user.id)}
+                                    disabled={state?.loading || !warningDraft.trim()}
+                                    className="rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                                  >
+                                    {state?.loading ? "Sending..." : "Send warning"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setWarningUserId(null);
+                                      setWarningDraft("");
+                                    }}
+                                    className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setWarningUserId(user.id);
+                                  setWarningDraft("");
+                                }}
+                                disabled={state?.loading}
+                                className="rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                              >
+                                Send warning
+                              </button>
+                            )}
+                            {user.driver_status === "approved" && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDriverSuspension(user.id, true)}
+                                disabled={state?.loading}
+                                className="rounded-lg border border-red-300 px-2.5 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-50 disabled:opacity-50"
+                              >
+                                Suspend driver
+                              </button>
+                            )}
+                            {user.driver_status === "suspended" && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDriverSuspension(user.id, false)}
+                                disabled={state?.loading}
+                                className="rounded-lg border border-emerald-300 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+                              >
+                                Reinstate driver
+                              </button>
+                            )}
+                          </div>
                         )}
                         {state?.message && (
                           <p className={`text-xs ${state.error ? "text-red-600" : "text-emerald-600"}`}>
