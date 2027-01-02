@@ -25,6 +25,14 @@ const dashboardLinks = [
     tone: "text-slate-700 bg-slate-100",
   },
   {
+    href: "/admin/announcements",
+    title: "Announcements",
+    description: "Publish platform updates to everyone or selected roles.",
+    stat: "totalUsers" as const,
+    statLabel: "users",
+    tone: "text-violet-700 bg-violet-100",
+  },
+  {
     href: "/admin/driver-verification",
     title: "Driver verification",
     description: "Review driver documents and approve eligible drivers.",

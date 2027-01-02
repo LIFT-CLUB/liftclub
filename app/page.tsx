@@ -70,6 +70,16 @@ export default function Home() {
               className="relative mx-auto block h-auto w-full"
             />
           </div>
+          <div className="home-route-decor mx-auto" aria-hidden="true">
+            <span className="home-route-line" />
+            <span className="home-route-node home-route-node-start" />
+            <span className="home-route-node home-route-node-mid" />
+            <span className="home-route-node home-route-node-end" />
+            <span className="home-route-car" />
+          </div>
+          <div className="home-scenic-backdrop" aria-hidden="true">
+            <span className="home-scenic-haze" />
+          </div>
         </section>
       </main>
     </>

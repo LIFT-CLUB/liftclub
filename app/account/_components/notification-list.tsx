@@ -89,8 +89,70 @@ export function NotificationList({ notifications: initialNotifications, role, us
     return null;
   }
 
+  const roleTitle = role === "admin"
+    ? "Admin notifications"
+    : role === "driver"
+      ? "Driver notifications"
+      : "Customer notifications";
+
+  const visibleNotifications = notifications.filter((notification) => {
+    if (role === "admin") {
+      return ["safety_report", "driver_verification", "announcement", "booking_update"].includes(notification.notification_type);
+    }
+    if (role === "driver") {
+      return notification.notification_type !== "safety_report";
+    }
+    return ["ride_request", "booking_update", "message", "announcement"].includes(notification.notification_type);
+  });
+
+  const approvalNotifications = role === "admin"
+    ? visibleNotifications.filter((notification) =>
+        ["safety_report", "driver_verification"].includes(notification.notification_type)
+      )
+    : [];
+  const tripNotifications = role === "admin"
+    ? []
+    : visibleNotifications.filter((notification) => notification.notification_type !== "announcement");
+  const platformNotifications = visibleNotifications.filter((notification) => notification.notification_type === "announcement");
+
+  function NotificationCard({ notification }: { notification: UserNotification }) {
+    const href = getHref(notification);
+    return (
+      <article
+        key={notification.id}
+        className={`rounded-2xl border bg-white p-5 ${notification.read_at ? "border-slate-200" : "border-brand-300"}`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="font-semibold text-slate-900">{notification.title}</h3>
+            <p className="mt-1 text-sm text-slate-600">{notification.body}</p>
+            <time className="mt-2 block text-xs text-slate-400" dateTime={notification.created_at}>
+              {new Date(notification.created_at).toLocaleString()}
+            </time>
+          </div>
+          {!notification.read_at && (
+            <button
+              type="button"
+              onClick={() => void markRead(notification.id)}
+              disabled={pendingId === notification.id}
+              className="text-sm font-medium text-brand-700 hover:text-brand-800 disabled:opacity-50"
+            >
+              {pendingId === notification.id ? "Updating..." : "Mark read"}
+            </button>
+          )}
+        </div>
+        {href && (
+          <Link href={href} className="mt-3 inline-block text-sm font-semibold text-brand-700 underline underline-offset-2">
+            View details
+          </Link>
+        )}
+      </article>
+    );
+  }
+
   return (
     <div className="space-y-3">
+      <h2 className="text-lg font-bold text-slate-900">{roleTitle}</h2>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {newNotification && (
         <p role="status" className="rounded-lg bg-brand-50 p-3 text-sm font-medium text-brand-800">
@@ -106,28 +168,42 @@ export function NotificationList({ notifications: initialNotifications, role, us
           Enable browser notifications
         </button>
       )}
-      {notifications.length === 0 ? (
+      {visibleNotifications.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600">You&apos;re all caught up.</p>
-      ) : notifications.map((notification) => {
-        const href = getHref(notification);
-        return (
-          <article key={notification.id} className={`rounded-2xl border bg-white p-5 ${notification.read_at ? "border-slate-200" : "border-brand-300"}`}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-semibold text-slate-900">{notification.title}</h2>
-                <p className="mt-1 text-sm text-slate-600">{notification.body}</p>
-                <time className="mt-2 block text-xs text-slate-400" dateTime={notification.created_at}>{new Date(notification.created_at).toLocaleString()}</time>
-              </div>
-              {!notification.read_at && (
-                <button type="button" onClick={() => void markRead(notification.id)} disabled={pendingId === notification.id} className="text-sm font-medium text-brand-700 hover:text-brand-800 disabled:opacity-50">
-                  {pendingId === notification.id ? "Updating..." : "Mark read"}
-                </button>
-              )}
-            </div>
-            {href && <Link href={href} className="mt-3 inline-block text-sm font-semibold text-brand-700 underline underline-offset-2">View details</Link>}
-          </article>
-        );
-      })}
+      ) : (
+        <div className="space-y-5">
+          {approvalNotifications.length > 0 && (
+            <section aria-labelledby="approval-notifications" className="space-y-3">
+              <h3 id="approval-notifications" className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                Approvals and safety
+              </h3>
+              {approvalNotifications.map((notification) => (
+                <NotificationCard key={notification.id} notification={notification} />
+              ))}
+            </section>
+          )}
+          {tripNotifications.length > 0 && (
+            <section aria-labelledby="trip-notifications" className="space-y-3">
+              <h3 id="trip-notifications" className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                {role === "driver" ? "Trip and rider updates" : "Trip updates"}
+              </h3>
+              {tripNotifications.map((notification) => (
+                <NotificationCard key={notification.id} notification={notification} />
+              ))}
+            </section>
+          )}
+          {platformNotifications.length > 0 && (
+            <section aria-labelledby="platform-notifications" className="space-y-3">
+              <h3 id="platform-notifications" className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                Platform announcements
+              </h3>
+              {platformNotifications.map((notification) => (
+                <NotificationCard key={notification.id} notification={notification} />
+              ))}
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }

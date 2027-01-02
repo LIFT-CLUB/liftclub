@@ -77,6 +77,19 @@ export type AdminDashboardStats = {
   unreadNotifications: number;
 };
 
+export type AnnouncementRecord = {
+  id: string;
+  title: string;
+  body: string;
+  audience: "all" | "rider" | "driver";
+  created_at: string;
+};
+
+export type AnnouncementState = {
+  status?: "error" | "success";
+  message?: string;
+};
+
 export type UserRecord = {
   id: string;
   email: string;
@@ -475,12 +488,61 @@ export async function updateUserRole(
   });
 
   if (error) {
-    console.error("[admin.updateUserRole]", error);
-    return { status: "error", message: "Could not update the user role. The database function may not exist." };
+    console.error(`[admin.updateUserRole] Supabase request failed code=${error.code ?? "unknown"}`);
+    const message = error.code === "PGRST202" || error.code === "42883"
+      ? "Role changes are not enabled in the database yet. Ask the administrator to apply migration 0039_admin_user_management.sql."
+      : error.code === "42501"
+        ? "Your account does not have permission to change user roles."
+        : "Could not update the user role. Please try again.";
+    return { status: "error", message };
   }
 
   revalidatePath("/admin");
   revalidatePath("/admin/users");
   revalidatePath("/account");
   return { status: "success", message: `User role updated to ${newRole}.` };
+}
+
+export async function sendAnnouncement(
+  _prev: AnnouncementState,
+  formData: FormData,
+): Promise<AnnouncementState> {
+  const title = String(formData.get("title") ?? "").trim();
+  const body = String(formData.get("body") ?? "").trim();
+  const audienceValue = String(formData.get("audience") ?? "all");
+  const audience = audienceValue === "rider" || audienceValue === "driver" ? audienceValue : "all";
+
+  if (!title || title.length > 100) {
+    return { status: "error", message: "Enter an announcement title of 1 to 100 characters." };
+  }
+  if (!body || body.length > 500) {
+    return { status: "error", message: "Enter an announcement message of 1 to 500 characters." };
+  }
+
+  const { supabase } = await getAdminClient();
+  const { error } = await supabase.rpc("send_admin_announcement", {
+    announcement_title: title,
+    announcement_body: body,
+    announcement_audience: audience,
+  });
+  if (error) {
+    console.error("[admin.sendAnnouncement]", error);
+    return { status: "error", message: "Could not publish the announcement. Please try again." };
+  }
+
+  revalidatePath("/admin/announcements");
+  revalidatePath("/account/notifications");
+  revalidatePath("/admin");
+  return { status: "success", message: "Announcement published successfully." };
+}
+
+export async function getAnnouncements(): Promise<AnnouncementRecord[]> {
+  const { supabase } = await getAdminClient();
+  const { data, error } = await supabase
+    .from("announcements")
+    .select("id, title, body, audience, created_at")
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw new Error("Could not load announcements.");
+  return (data ?? []) as AnnouncementRecord[];
 }

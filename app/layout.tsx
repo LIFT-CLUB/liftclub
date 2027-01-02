@@ -14,6 +14,9 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
     title: "LiftClub",
   },
+  icons: {
+    apple: "/liftclub-icon-192.png",
+  },
   formatDetection: {
     telephone: true,
   },

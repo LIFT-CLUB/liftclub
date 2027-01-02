@@ -12,7 +12,7 @@ set search_path = ''
 as $$
 begin
   -- Verify the caller is an admin
-  if not public.is_admin() then
+  if auth.uid() is null or not public.is_app_admin() then
     raise exception 'Only administrators can change user roles.' using errcode = '42501';
   end if;
 
@@ -38,3 +38,5 @@ grant execute on function public.admin_set_user_role(uuid, public.user_role) to 
 
 -- Add index for faster user queries
 create index if not exists profiles_created_at_idx on public.profiles (created_at desc);
+
+notify pgrst, 'reload schema';
